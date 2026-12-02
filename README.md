@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/logo.svg" width="88" height="88" alt="SEO News logo" />
+<img src="public/icon-512.png" width="88" height="88" alt="SEO News logo" />
 
 # SEO News
 
@@ -34,14 +34,14 @@ The application is engineered as an immutable static site generated with Astro 5
 |                                     (GitHub Actions @ 05:15 UTC)                                   |
 |                                                                                                    |
 |  +-----------------------+     +------------------------+     +---------------------------------+  |
-|  |  19 Upstream Sources  | --> | Feed Parser & Cleaner  | --> | URL Canonicaliser & Deduplicator|  |
+|  |  34 Upstream Sources  | --> | Feed Parser & Cleaner  | --> | URL Canonicaliser & Deduplicator|  |
 |  |  (RSS, Atom, JSON)    |     | (fast-xml-parser, zod) |     | (Tracking stripped, sha/dedupe) |  |
 |  +-----------------------+     +------------------------+     +---------------------------------+  |
 |                                                                                |                   |
 |                                                                                v                   |
 |  +-----------------------+     +------------------------+     +---------------------------------+  |
 |  | DeepSeek LLM Engine   | <-- | Multi-Pass Clustering  | <-- | Storage Layer                   |  |
-|  | (JSON Mode, v2 Prompt)|     | (Union-Find + Jaccard) |     | (Supabase PostgreSQL / RLS)     |  |
+|  | (JSON Mode, v3 Prompt)|     | (Union-Find + Jaccard) |     | (Supabase PostgreSQL / RLS)     |  |
 |  +-----------------------+     +------------------------+     +---------------------------------+  |
 |              |                                                                                     |
 |              v                                                                                     |
@@ -82,7 +82,7 @@ The application is engineered as an immutable static site generated with Astro 5
 
 ### 1. Ingestion and Normalisation Pipeline (`scripts/fetch.ts`)
 
-The ingestion script is executed automatically each morning. It polls nineteen configured sources spanning distinct serialisation formats:
+The ingestion script is executed automatically each morning. It polls 34 enabled sources spanning distinct serialisation formats:
 
 * **RSS 2.0**: Standard syndication feeds, with support for namespaces such as `dc:date` and FeedBurner's `feedburner:origLink`.
 * **Atom**: Syndicated web feeds parsing `<entry>` and `<link rel="alternate">` trees.
@@ -128,6 +128,7 @@ The ingestion script is executed automatically each morning. It polls nineteen c
 * **Stream Validation**: The pipeline invokes `XMLValidator.validate()` prior to parsing. Truncated network streams or non-XML responses (such as captive portal HTML or Cloudflare challenge pages) throw an immediate `FeedParseError` rather than polluting the database with partial records.
 * **Transient Fault Retries**: HTTP requests run with explicit `AbortSignal.timeout(15_000)` deadlines. Network errors, timeouts and HTTP 5xx responses trigger an automatic three-second exponential backoff and retry. Client errors (HTTP 4xx) fail immediately to prevent request flooding.
 * **Text Sanitisation**: Raw titles and descriptions pass through a sanitisation filter (`src/lib/text.ts`) that strips HTML markup, decodes nested numerical and named HTML entities, removes WordPress syndication signatures (such as "The post ... appeared first on...") and truncates long headlines cleanly on word boundaries.
+* **Source Keyword Filtering**: Broad upstream feeds (such as OpenAI News, Chrome for Developers, SparkToro and Amsive) define `includePatterns` regular expressions in `src/config/sources.ts` so off-topic articles are dropped before storage.
 
 #### URL Canonicalisation and Deduplication (`src/lib/url.ts`)
 
@@ -241,10 +242,11 @@ The summarisation layer produces concise technical paragraph summaries for indiv
 
 #### Token Efficiency and Id Invalidation
 
-* **Short Identifier Mapping**: To minimise prompt payload costs, stories are mapped to transient keys (`s1`, `s2`, `s3`) before transmission. The script maps responses back to UUIDs upon return.
-* **Chunked Execution**: Days with heavy news volume are partitioned into 25-story chunks, ensuring LLM output limits are never exceeded while retaining context across the full day.
+* **Short Identifier Mapping**: To minimise prompt payload costs, stories are mapped to transient keys (`s1`, `s2`, `s3`) before transmission. The script normalises returned IDs and maps responses back to UUIDs upon return.
+* **Chunked Execution and Retries**: Days with heavy news volume are partitioned into 8-story chunks to keep structured JSON output reliable. If DeepSeek omits any requested ID, the script automatically retries the missing IDs in a follow-up request.
+* **Post-Processing Guardrails**: Every summary and intro passes through `sanitiseOutput()` to strip any stray em dashes and normalise whitespace before truncation.
 * **Editorial Invalidation**: Day intros are generated for days with five or more stories (`MIN_EDITION_STORIES`). If late-arriving stories are fetched after an intro was initially generated, the story count discrepancy triggers an automatic rewrite.
-* **Audit Trail**: Every generated summary and intro record is committed to PostgreSQL along with the generating model name and prompt version string (`v3`), allowing historical prompt tracking and targeted regeneration via `--upgrade`.
+* **Audit Trail**: Every generated summary and intro record is committed to PostgreSQL along with the generating model name and prompt version string (`v3`), allowing historical prompt tracking and targeted regeneration via `--upgrade` (or the `upgrade_summaries` workflow input).
 
 ---
 
@@ -331,6 +333,12 @@ The user-facing site is pre-rendered into static HTML, CSS and asset bundles usi
 
 During execution of `astro build`, Astro invokes `getStaticPaths()` across routes concurrently. To avoid redundant network roundtrips to Supabase, `src/lib/query.ts` wraps store queries in a singleton promise cache (`loadNews()`). All pages, feeds and image generators query a single unified in-memory snapshot of the database.
 
+#### Technical SEO, Canonical Redirects and Schema.org Framework (`src/lib/seo.ts`)
+
+* **Descriptive Daily URLs and 301 Redirects**: Each daily edition resolves to `/YYYY-MM-DD-<lead-story-slug>/` with topic-led `<title>` and `<h1>` tags derived from the day's top story groups. A build-time Astro integration in `astro.config.mjs` automatically appends `301!` redirects from every bare `/YYYY-MM-DD` and `/YYYY-MM-DD/` path into `dist/_redirects`.
+* **Unified JSON-LD `@graph`**: Every route emits a single connected `@graph` linking `Person`, `WebSite`, `CollectionPage`, `BreadcrumbList`, `ItemList` of `NewsArticle` records (with `publisher`, `datePublished`, `description`, `about` topics and `discussionUrl`) and `Event` nodes on Google algorithm update hubs.
+* **Inline Microdata**: Rendered story cards, grouped coverage links, "So far today" entries and Google update cards carry matching `NewsArticle` and `Event` Schema.org microdata attributes directly in the HTML.
+
 ---
 
 ### 7. Compile-Time Open Graph Card Generation (`src/lib/og.ts`)
@@ -392,7 +400,8 @@ media/launch/
 │   │   ├── ingest.ts            # Raw feed item to validated story conversion
 │   │   ├── parse.ts             # XML, RSS, Atom and Google Status parsers
 │   │   ├── query.ts             # In-memory aggregation, group sorting and caching
-│   │   ├── text.ts              # HTML stripping, entity decoding and excerpt trimming
+│   │   ├── seo.ts               # Schema.org @graph builders and SEO title/heading helpers
+│   │   ├── text.ts              # HTML stripping, entity decoding, slugifying and excerpt trimming
 │   │   ├── url.ts               # Tracking pruning and URL canonicalisation
 │   │   ├── llm/                 # DeepSeek API client and prompt schemas
 │   │   ├── store/               # NewsStore abstraction (Supabase and Local implementations)
@@ -503,7 +512,7 @@ npm run dev
 
 ### 3. Executing Unit and Integration Tests
 
-The test suite is powered by Vitest. It validates feed parsing across RSS, Atom, RDF and JSON formats, checks London timezone date conversions across summer time boundaries, tests URL canonicalisation, verifies keyword tagging accuracy and exercises the Union-Find clustering algorithm:
+The test suite is powered by Vitest. It validates feed parsing across RSS, Atom, RDF and JSON formats, checks London timezone date conversions across summer time boundaries, tests URL canonicalisation and headline slugification, verifies `includePatterns` filtering and keyword tagging accuracy, checks `v3` summary sanitisation, exercises the Union-Find clustering algorithm and validates the unified Schema.org `@graph` output:
 
 ```bash
 npm test
