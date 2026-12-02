@@ -103,46 +103,47 @@ const builtAt = new Date().toISOString();
     <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground">Skip to content</a>
 
     <header class="app-header">
-      <div class="header-left">
-        <a href="https://mikehiggins.me.uk/" class="back-link" title="mikehiggins.me.uk" aria-label="mikehiggins.me.uk">
-          <span aria-hidden="true">&larr;</span>
-          <span class="back-link-text">mikehiggins.me.uk</span>
+      <div class="header-brand">
+        <a href={href()} class="brand-lockup">
+          <span class="brand-emblem">
+            <img src={href('logo-mark.png')} alt="" width="40" height="24" class="brand-mark" />
+          </span>
+          <span class="brand-copy">
+            <span class="brand-name">SEO News</span>
+            <span class="brand-tagline">Every day in SEO, on one calendar</span>
+          </span>
         </a>
-        <div class="title-group">
-          <a href={href()} class="app-title">
-            <img src={href('logo.svg')} alt="" width="22" height="22" class="h-[22px] w-[22px]" />
-            SEO News
+        {rolling.slice(0, 1).map((i) => (
+          <a href={updateHref(data.incidentSlugs.get(i.id)!)} class="header-live" title={`Rolling out since ${formatDayShort(londonDay(i.beginAt))}`}>
+            <span class="status-badge-dot animate-pulse motion-reduce:animate-none" aria-hidden="true"></span>
+            <span>{i.title}</span>
           </a>
-          <span class="app-subtitle">Every day in SEO, on one calendar</span>
-        </div>
-        <div class="header-divider" aria-hidden="true"></div>
-        <div class="header-metrics">
-          <span class="header-pill">{data.stories.length} stories</span>
-          <span aria-hidden="true">&middot;</span>
-          <span class="header-pill">{data.days.length} days</span>
-          {rolling.map((i) => (
-            <>
-              <span aria-hidden="true">&middot;</span>
-              <a href={updateHref(data.incidentSlugs.get(i.id)!)} class="header-pill live hover:underline" title={`Rolling out since ${formatDayShort(londonDay(i.beginAt))}`}>{i.title} rolling out</a>
-            </>
-          ))}
-        </div>
+        ))}
       </div>
 
-      <nav aria-label="SEO News views" class="segmented-control">
+      <nav aria-label="SEO News views" class="header-nav segmented-control">
         <a href={href()} class="segment-btn" aria-current={section === 'today' ? 'page' : undefined}>Today</a>
         <a href={archiveHref()} class="segment-btn" aria-current={section === 'archive' ? 'page' : undefined}>Archive</a>
       </nav>
 
-      <div class="header-right">
-        <a href={rssHref()} class="btn" title="Subscribe with RSS" aria-label="RSS feed">
-          <svg class="icon-sm text-teal" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16" /><circle cx="5" cy="19" r="1" /></svg>
-          <span class="btn-text-wide">RSS</span>
-        </a>
-        <button type="button" class="btn" id="btn-about" aria-haspopup="dialog" title="About SEO News" aria-label="About SEO News">
-          <svg class="icon-sm text-teal" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg>
-          <span class="btn-text-wide">About</span>
-        </button>
+      <div class="header-actions">
+        <span class="header-stats" aria-label={`${data.stories.length} stories across ${data.days.length} days`}>
+          {data.stories.length} stories · {data.days.length} days
+        </span>
+        <div class="header-btn-group">
+          <a href={rssHref()} class="btn" title="Subscribe with RSS" aria-label="RSS feed">
+            <svg class="icon-sm text-teal" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16" /><circle cx="5" cy="19" r="1" /></svg>
+            <span class="btn-text-wide">RSS</span>
+          </a>
+          <button type="button" class="btn" id="btn-about" aria-haspopup="dialog" title="About SEO News" aria-label="About SEO News">
+            <svg class="icon-sm text-teal" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg>
+            <span class="btn-text-wide">About</span>
+          </button>
+          <a href="https://mikehiggins.me.uk/" class="site-credit" title="By Mike Higgins (mikehiggins.me.uk)" aria-label="mikehiggins.me.uk">
+            <span class="site-credit-text">mikehiggins.me.uk</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
       </div>
     </header>
 

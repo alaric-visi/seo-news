@@ -5,14 +5,23 @@
 import { Resvg } from '@resvg/resvg-js';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import satori from 'satori';
-import { BRAND, logoSvg, svgDataUri } from './brand';
+import { BRAND } from './brand';
 
 export const OG_WIDTH = 1200;
 export const OG_HEIGHT = 630;
 
 const require = createRequire(import.meta.url);
 const font = (pkg: string, file: string) => readFileSync(require.resolve(`${pkg}/files/${file}`));
+
+let logoDataUriCache: string | null = null;
+function loadLogoDataUri(): string {
+  if (!logoDataUriCache) {
+    logoDataUriCache = `data:image/png;base64,${readFileSync(join(process.cwd(), 'public', 'icon-512.png')).toString('base64')}`;
+  }
+  return logoDataUriCache;
+}
 
 let fonts: Parameters<typeof satori>[1]['fonts'] | null = null;
 function loadFonts() {
@@ -79,7 +88,7 @@ export async function renderOgImage(content: OgContent): Promise<Buffer> {
       // Header: logo, name, domain
       h('div', { alignItems: 'center', justifyContent: 'space-between' }, [
         h('div', { alignItems: 'center', gap: 18 }, [
-          h('img', { width: 64, height: 64 }, undefined, { src: svgDataUri(logoSvg()), width: 64, height: 64 }),
+          h('img', { width: 64, height: 64 }, undefined, { src: loadLogoDataUri(), width: 64, height: 64 }),
           h('div', { fontSize: 34, fontWeight: 700, letterSpacing: '-0.02em' }, 'SEO News'),
         ]),
         h('div', { fontFamily: 'DM Mono', fontSize: 22, color: BRAND.dim }, 'seo-news.mikehiggins.me.uk'),
