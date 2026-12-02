@@ -10,7 +10,9 @@ interface Props {
 const { data, currentId } = Astro.props;
 
 const open = data.incidents.filter((i) => !i.endAt);
-const recent = data.incidents.filter((i) => i.endAt).slice(0, 6);
+const completed = data.incidents.filter((i) => i.endAt);
+const recent = completed.slice(0, 6);
+const olderCompleted = completed.slice(6);
 ---
 
 <section aria-labelledby="google-updates-heading" class="side-section">
@@ -89,6 +91,37 @@ const recent = data.incidents.filter((i) => i.endAt).slice(0, 6);
               );
             })}
           </ul>
+          {olderCompleted.length > 0 && (
+            <details class="mt-2.5">
+              <summary class="more-links-toggle mono text-[11px]">
+                Show {olderCompleted.length} more completed {olderCompleted.length === 1 ? 'update' : 'updates'}
+              </summary>
+              <ul class="mt-2 space-y-2">
+                {olderCompleted.map((i) => {
+                  const start = londonDay(i.beginAt);
+                  const end = londonDay(i.endAt!);
+                  const length = daysBetween(start, end) + 1;
+                  const slug = data.incidentSlugs.get(i.id)!;
+                  return (
+                    <li itemscope itemtype="https://schema.org/Event">
+                      <meta itemprop="startDate" content={i.beginAt} />
+                      <meta itemprop="endDate" content={i.endAt!} />
+                      <span itemprop="organizer" itemscope itemtype="https://schema.org/Organization">
+                        <meta itemprop="name" content="Google" />
+                        <meta itemprop="url" content="https://status.search.google.com/" />
+                      </span>
+                      <a href={updateHref(slug)} itemprop="url" aria-current={i.id === currentId ? 'page' : undefined} class="group block">
+                        <span itemprop="name" class:list={['text-[13px] group-hover:text-foreground', i.id === currentId ? 'font-medium text-accent' : 'text-foreground/90']}>{i.title}</span>
+                        <span class="mono block text-[11px] text-[var(--text-dim)]">
+                          {i.serviceName && i.serviceName !== 'Ranking' && `${i.serviceName} · `}{formatDayShort(start)}{start !== end && ` – ${formatDayShort(end)}`} · {length} {length === 1 ? 'day' : 'days'}
+                        </span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          )}
         </div>
       )}
     </div>

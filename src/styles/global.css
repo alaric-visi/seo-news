@@ -94,6 +94,23 @@
   .icon-sm { width: 14px; height: 14px; flex-shrink: 0; }
   .text-teal { color: var(--accent-hex); }
 
+  /* ---- Expandable "and N more" link disclosures ---- */
+  .more-links { display: inline; }
+  .more-links[open] { display: block; margin-top: 4px; }
+  .more-links-toggle {
+    display: inline;
+    cursor: pointer;
+    list-style: none;
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-decoration-style: dotted;
+    text-underline-offset: 3px;
+  }
+  .more-links-toggle::-webkit-details-marker { display: none; }
+  .more-links-toggle:hover { text-decoration-style: solid; }
+  .more-links[open] > .more-links-toggle { display: none; }
+  .more-links-list { display: inline; }
+
   /* ---- App header (studio bar) ---- */
   .app-header {
     position: sticky;

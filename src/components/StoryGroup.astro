@@ -11,6 +11,8 @@ interface Props {
 }
 const { group, daySlugs } = Astro.props;
 const { lead, others, elsewhere } = group;
+const visibleElsewhere = elsewhere.slice(0, 4);
+const extraElsewhere = elsewhere.slice(4);
 ---
 
 <li class="list-none">
@@ -40,16 +42,33 @@ const { lead, others, elsewhere } = group;
         </>
       )}
       {elsewhere.length > 0 && (
-        <p class:list={['mono text-[11px] text-[var(--text-dim)]', others.length > 0 && 'mt-2']}>
+        <div class:list={['mono text-[11px] text-[var(--text-dim)]', others.length > 0 && 'mt-2']}>
           Same story on other days:{' '}
-          {elsewhere.slice(0, 4).map((s, i) => (
+          {visibleElsewhere.map((s, i) => (
             <>
               {i > 0 && ', '}
-              <a href={dayHref(s.day, daySlugs)} class="text-accent hover:underline">{formatDayShort(s.day)} ({s.sourceName})</a>
+              <a href={dayHref(s.day, daySlugs)} title={s.title} class="text-accent hover:underline">{formatDayShort(s.day)} ({s.sourceName})</a>
             </>
           ))}
-          {elsewhere.length > 4 && ` and ${elsewhere.length - 4} more`}
-        </p>
+          {extraElsewhere.length > 0 && (
+            <>
+              {' '}
+              <details class="more-links">
+                <summary class="more-links-toggle">
+                  and {extraElsewhere.length} more
+                </summary>
+                <span class="more-links-list">
+                  {extraElsewhere.map((s, i) => (
+                    <>
+                      {i > 0 && ', '}
+                      <a href={dayHref(s.day, daySlugs)} title={s.title} class="text-accent hover:underline">{formatDayShort(s.day)} ({s.sourceName})</a>
+                    </>
+                  ))}
+                </span>
+              </details>
+            </>
+          )}
+        </div>
       )}
     </div>
   )}
