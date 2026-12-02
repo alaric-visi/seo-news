@@ -8,11 +8,13 @@ import AboutDialog from '../components/AboutDialog.astro';
 import { formatDayShort, formatTime, londonDay } from '../lib/dates';
 import { archiveHref, href, rssHref, updateHref } from '../lib/paths';
 import { loadNews, openIncidents } from '../lib/query';
+import { buildSchemaGraph } from '../lib/seo';
 
 interface Props {
   title: string;
   description: string;
-  jsonLd?: Record<string, unknown>;
+  /** Page-specific Schema.org nodes merged into the unified JSON-LD @graph. */
+  schemaNodes?: Record<string, unknown>[];
   /** Which segment of the view switcher is current. */
   section?: 'today' | 'archive' | null;
   /** Open Graph image slug under /og/ (see src/pages/og/[...slug].png.ts). */
@@ -25,28 +27,17 @@ interface Props {
   publishedTime?: string;
 }
 
-const { title, description, jsonLd, section = null, ogSlug = 'home', ogAlt, ogType = 'website', publishedTime } = Astro.props;
+const { title, description, schemaNodes = [], section = null, ogSlug = 'home', ogAlt, ogType = 'website', publishedTime } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site).toString();
 const ogImage = new URL(href(`og/${ogSlug}.png`), Astro.site).toString();
 const imageAlt = ogAlt ?? `SEO News: ${title}`;
 const logoUrl = new URL(href('icon-512.png'), Astro.site).toString();
-// Site-wide identity, merged into each page's JSON-LD.
-const siteJsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'WebSite',
-  '@id': `${Astro.site}#website`,
-  name: 'SEO News',
-  alternateName: 'Every day in SEO, on one calendar',
-  url: Astro.site?.toString(),
-  inLanguage: 'en-GB',
-  image: logoUrl,
-  publisher: {
-    '@type': 'Person',
-    name: 'Mike Higgins',
-    url: 'https://mikehiggins.me.uk/',
-    image: logoUrl,
-  },
-};
+const schemaGraph = buildSchemaGraph({
+  site: Astro.site,
+  logoUrl,
+  ogImage,
+  pageNodes: schemaNodes,
+});
 // Pages are indexable. SEO_NEWS_NOINDEX=true adds noindex everywhere (e.g. a staging deploy).
 // Astro turns "true" in env vars into a boolean, so compare as strings.
 const indexable = String(import.meta.env.SEO_NEWS_NOINDEX) !== 'true';
@@ -106,8 +97,7 @@ const builtAt = new Date().toISOString();
     <meta name="twitter:image" content={ogImage} />
     <meta name="twitter:image:alt" content={imageAlt} />
 
-    <script type="application/ld+json" set:html={JSON.stringify(siteJsonLd)} />
-    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify({ ...jsonLd, image: ogImage })} />}
+    <script type="application/ld+json" set:html={JSON.stringify(schemaGraph)} />
   </head>
   <body class="flex min-h-screen flex-col">
     <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground">Skip to content</a>

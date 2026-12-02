@@ -1,29 +1,332 @@
-import { formatDayLong, formatDayShort } from './dates';
-import type { StoryGroup, StoryView } from './query';
+import { sourceById } from '../config/sources';
+import { tagById, type TagRule } from '../config/tags';
+import { formatDayLong, formatDayShort, londonDay } from './dates';
+import { archiveHref, dayHref, href, tagHref, updateHref } from './paths';
+import type { NewsData, StoryGroup, StoryView } from './query';
 import { truncate } from './text';
+import type { GoogleIncident } from './types';
 
-/** schema.org CollectionPage + ItemList for a list of outbound stories. */
-export function collectionJsonLd(opts: { name: string; description: string; url: string; stories: StoryView[] }) {
+export const SITE_URL = 'https://seo-news.mikehiggins.me.uk/';
+const PERSON_ID = `${SITE_URL}#person`;
+const WEBSITE_ID = `${SITE_URL}#website`;
+
+export interface BreadcrumbItem {
+  name: string;
+  url: string;
+}
+
+const abs = (path: string, site?: URL) => new URL(path, site ?? SITE_URL).toString();
+
+function publisherSchema(sourceId: string, sourceName: string) {
+  const src = sourceById(sourceId);
   return {
-    '@context': 'https://schema.org',
-    '@type': 'CollectionPage',
-    name: opts.name,
-    description: opts.description,
-    url: opts.url,
-    inLanguage: 'en-GB',
-    isPartOf: { '@id': 'https://seo-news.mikehiggins.me.uk/#website' },
-    author: { '@type': 'Person', name: 'Mike Higgins', url: 'https://mikehiggins.me.uk/' },
-    mainEntity: {
-      '@type': 'ItemList',
-      numberOfItems: opts.stories.length,
-      itemListElement: opts.stories.slice(0, 50).map((s, i) => ({
-        '@type': 'ListItem',
-        position: i + 1,
-        url: s.url,
-        name: s.title,
-      })),
+    '@type': 'Organization',
+    name: sourceName,
+    ...(src?.homepage ? { url: src.homepage } : {}),
+  };
+}
+
+/** Schema.org NewsArticle representation of a linked story card. */
+export function storyArticleSchema(story: StoryView, site?: URL) {
+  const discussionUrl = typeof story.extra.discussionUrl === 'string' ? story.extra.discussionUrl : null;
+  const about = story.tags
+    .map((id) => tagById(id))
+    .filter((t): t is TagRule => Boolean(t))
+    .map((t) => ({
+      '@type': 'Thing',
+      name: t.label,
+      url: abs(tagHref(t.id), site),
+    }));
+
+  return {
+    '@type': 'NewsArticle',
+    headline: story.title,
+    url: story.url,
+    datePublished: story.publishedAt,
+    publisher: publisherSchema(story.sourceId, story.sourceName),
+    ...(story.summary ? { description: story.summary } : {}),
+    ...(about.length ? { about } : {}),
+    ...(discussionUrl ? { discussionUrl } : {}),
+  };
+}
+
+/** Schema.org Event representation of a Google Search Status Dashboard incident. */
+export function incidentEventSchema(incident: GoogleIncident, opts: { pageUrl?: string; description?: string; site?: URL } = {}) {
+  const fullName = /^google\b/i.test(incident.title) ? incident.title : `Google ${incident.title}`;
+  return {
+    '@type': 'Event',
+    ...(opts.pageUrl ? { '@id': `${opts.pageUrl}#event` } : {}),
+    name: fullName,
+    ...(opts.description ? { description: opts.description } : {}),
+    url: opts.pageUrl ?? incident.uri,
+    ...(opts.pageUrl ? { sameAs: incident.uri } : {}),
+    startDate: incident.beginAt,
+    ...(incident.endAt ? { endDate: incident.endAt } : {}),
+    organizer: {
+      '@type': 'Organization',
+      name: 'Google',
+      url: 'https://status.search.google.com/',
     },
   };
+}
+
+/** Schema.org ItemList wrapping NewsArticle cards. */
+export function storyItemListSchema(stories: StoryView[], site?: URL, limit = 50) {
+  const items = stories.slice(0, limit);
+  return {
+    '@type': 'ItemList',
+    itemListOrder: 'https://schema.org/ItemListOrderDescending',
+    numberOfItems: stories.length,
+    itemListElement: items.map((s, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      item: storyArticleSchema(s, site),
+    })),
+  };
+}
+
+/** Schema.org BreadcrumbList for hierarchical navigation. */
+export function breadcrumbSchema(items: BreadcrumbItem[], pageUrl: string) {
+  return {
+    '@type': 'BreadcrumbList',
+    '@id': `${pageUrl}#breadcrumb`,
+    itemListElement: items.map((item, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: item.name,
+      item: item.url,
+    })),
+  };
+}
+
+/** Site-wide Person + WebSite nodes included in every page's @graph. */
+export function siteGraphNodes(opts: { site?: URL; logoUrl: string }) {
+  const siteStr = (opts.site ?? new URL(SITE_URL)).toString();
+  return [
+    {
+      '@type': 'Person',
+      '@id': PERSON_ID,
+      name: 'Mike Higgins',
+      url: 'https://mikehiggins.me.uk/',
+      image: opts.logoUrl,
+      sameAs: ['https://github.com/alaric-visi'],
+    },
+    {
+      '@type': 'WebSite',
+      '@id': WEBSITE_ID,
+      name: 'SEO News',
+      alternateName: 'Every day in SEO, on one calendar',
+      description: 'Automated daily aggregator and archive for Google Search, Bing and search engine optimisation news.',
+      url: siteStr,
+      inLanguage: 'en-GB',
+      image: opts.logoUrl,
+      publisher: { '@id': PERSON_ID },
+    },
+  ];
+}
+
+/** Wraps page nodes and site identity nodes into one unified JSON-LD @graph. */
+export function buildSchemaGraph(opts: {
+  site?: URL;
+  logoUrl: string;
+  ogImage: string;
+  pageNodes: Record<string, unknown>[];
+}) {
+  const imageNode = {
+    '@type': 'ImageObject',
+    url: opts.ogImage,
+    width: 1200,
+    height: 630,
+  };
+  const enriched = opts.pageNodes.map((node) =>
+    node['@type'] === 'CollectionPage' || node['@type'] === 'WebPage'
+      ? { ...node, primaryImageOfPage: imageNode, image: opts.ogImage }
+      : node,
+  );
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [...siteGraphNodes({ site: opts.site, logoUrl: opts.logoUrl }), ...enriched],
+  };
+}
+
+/** Page nodes for the home page and daily edition pages. */
+export function dayPageGraph(opts: {
+  name: string;
+  description: string;
+  url: string;
+  day: string;
+  stories: StoryView[];
+  abstract?: string;
+  breadcrumbs: BreadcrumbItem[];
+  incidents?: GoogleIncident[];
+  site?: URL;
+}): Record<string, unknown>[] {
+  const mentions = (opts.incidents ?? []).map((i) =>
+    incidentEventSchema(i, {
+      pageUrl: undefined,
+      site: opts.site,
+    }),
+  );
+
+  return [
+    {
+      '@type': 'CollectionPage',
+      '@id': `${opts.url}#webpage`,
+      name: opts.name,
+      description: opts.description,
+      ...(opts.abstract ? { abstract: opts.abstract } : {}),
+      url: opts.url,
+      inLanguage: 'en-GB',
+      datePublished: opts.day,
+      dateModified: opts.stories[0]?.publishedAt ?? opts.day,
+      isPartOf: { '@id': WEBSITE_ID },
+      author: { '@id': PERSON_ID },
+      publisher: { '@id': PERSON_ID },
+      breadcrumb: { '@id': `${opts.url}#breadcrumb` },
+      mainEntity: storyItemListSchema(opts.stories, opts.site),
+      ...(mentions.length ? { mentions } : {}),
+    },
+    breadcrumbSchema(opts.breadcrumbs, opts.url),
+  ];
+}
+
+/** Page nodes for /archive/ listing daily edition WebPages. */
+export function archivePageGraph(opts: {
+  name: string;
+  description: string;
+  url: string;
+  data: NewsData;
+  site?: URL;
+}): Record<string, unknown>[] {
+  const days = opts.data.days.slice(0, 60);
+  const breadcrumbs: BreadcrumbItem[] = [
+    { name: 'SEO News', url: abs(href(), opts.site) },
+    { name: 'Archive', url: opts.url },
+  ];
+
+  return [
+    {
+      '@type': 'CollectionPage',
+      '@id': `${opts.url}#webpage`,
+      name: opts.name,
+      description: opts.description,
+      url: opts.url,
+      inLanguage: 'en-GB',
+      dateModified: opts.data.days[0],
+      isPartOf: { '@id': WEBSITE_ID },
+      author: { '@id': PERSON_ID },
+      publisher: { '@id': PERSON_ID },
+      breadcrumb: { '@id': `${opts.url}#breadcrumb` },
+      mainEntity: {
+        '@type': 'ItemList',
+        itemListOrder: 'https://schema.org/ItemListOrderDescending',
+        numberOfItems: opts.data.days.length,
+        itemListElement: days.map((d, i) => ({
+          '@type': 'ListItem',
+          position: i + 1,
+          item: {
+            '@type': 'WebPage',
+            name: `SEO News: ${formatDayLong(d)}`,
+            url: abs(dayHref(d, opts.data.daySlugs), opts.site),
+            datePublished: d,
+          },
+        })),
+      },
+    },
+    breadcrumbSchema(breadcrumbs, opts.url),
+  ];
+}
+
+/** Page nodes for /tag/[tag]/ topic pages. */
+export function tagPageGraph(opts: {
+  rule: TagRule;
+  description: string;
+  url: string;
+  stories: StoryView[];
+  site?: URL;
+}): Record<string, unknown>[] {
+  const breadcrumbs: BreadcrumbItem[] = [
+    { name: 'SEO News', url: abs(href(), opts.site) },
+    { name: opts.rule.label, url: opts.url },
+  ];
+
+  return [
+    {
+      '@type': 'CollectionPage',
+      '@id': `${opts.url}#webpage`,
+      name: `${opts.rule.label} news`,
+      description: opts.description,
+      url: opts.url,
+      inLanguage: 'en-GB',
+      ...(opts.stories[0]?.publishedAt ? { dateModified: opts.stories[0].publishedAt } : {}),
+      isPartOf: { '@id': WEBSITE_ID },
+      author: { '@id': PERSON_ID },
+      publisher: { '@id': PERSON_ID },
+      breadcrumb: { '@id': `${opts.url}#breadcrumb` },
+      about: {
+        '@type': 'Thing',
+        name: opts.rule.label,
+        description: opts.rule.intro,
+        url: opts.url,
+      },
+      mainEntity: storyItemListSchema(opts.stories, opts.site),
+    },
+    breadcrumbSchema(breadcrumbs, opts.url),
+  ];
+}
+
+/** Page nodes for /updates/[slug]/ Google Search update hubs. */
+export function updatePageGraph(opts: {
+  incident: GoogleIncident;
+  fullName: string;
+  description: string;
+  url: string;
+  stories: StoryView[];
+  site?: URL;
+}): Record<string, unknown>[] {
+  const breadcrumbs: BreadcrumbItem[] = [
+    { name: 'SEO News', url: abs(href(), opts.site) },
+    { name: 'Google updates', url: abs(archiveHref(), opts.site) },
+    { name: opts.fullName, url: opts.url },
+  ];
+
+  const eventNode = {
+    ...incidentEventSchema(opts.incident, {
+      pageUrl: opts.url,
+      description: opts.description,
+      site: opts.site,
+    }),
+    ...(opts.stories.length ? { subjectOf: storyItemListSchema(opts.stories, opts.site) } : {}),
+  };
+
+  return [
+    {
+      '@type': 'CollectionPage',
+      '@id': `${opts.url}#webpage`,
+      name: opts.fullName,
+      description: opts.description,
+      url: opts.url,
+      inLanguage: 'en-GB',
+      datePublished: londonDay(opts.incident.beginAt),
+      dateModified: opts.incident.modifiedAt ?? opts.incident.endAt ?? opts.incident.beginAt,
+      isPartOf: { '@id': WEBSITE_ID },
+      author: { '@id': PERSON_ID },
+      publisher: { '@id': PERSON_ID },
+      breadcrumb: { '@id': `${opts.url}#breadcrumb` },
+      about: { '@id': `${opts.url}#event` },
+      mainEntity: { '@id': `${opts.url}#event` },
+    },
+    eventNode,
+    breadcrumbSchema(breadcrumbs, opts.url),
+  ];
+}
+
+/** Helper to map active incidents with their canonical /updates/<slug>/ URLs for home/day pages. */
+export function incidentRefsForGraph(data: NewsData, incidents: GoogleIncident[], site?: URL) {
+  return incidents.map((i) => ({
+    ...i,
+    uri: abs(updateHref(data.incidentSlugs.get(i.id)!), site),
+  }));
 }
 
 /** Primary editorial heading (<h1>) for a daily edition page. */

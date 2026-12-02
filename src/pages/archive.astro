@@ -2,9 +2,20 @@
 import Calendar from '../components/Calendar.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { loadNews } from '../lib/query';
+import { archivePageGraph } from '../lib/seo';
 
 const data = await loadNews();
 const counts = new Map(data.days.map((d) => [d, data.byDay.get(d)!.length]));
+const title = 'SEO News Archive: Every Day in SEO by Month | Mike Higgins';
+const description = "Browse the SEO News archive by day. Each date links to that day's Google announcements, algorithm update rollouts and search industry coverage.";
+const pageUrl = new URL(Astro.url.pathname, Astro.site).toString();
+const schemaNodes = archivePageGraph({
+  name: 'SEO News Archive',
+  description,
+  url: pageUrl,
+  data,
+  site: Astro.site,
+});
 
 // Every month from the newest day back to the oldest, including empty ones.
 const months: string[] = [];
@@ -22,10 +33,11 @@ if (data.days.length) {
 ---
 
 <BaseLayout
-  title="SEO News Archive: Every Day in SEO by Month | Mike Higgins"
-  description="Browse the SEO News archive by day. Each date links to that day's Google announcements, algorithm update rollouts and search industry coverage."
+  title={title}
+  description={description}
   section="archive"
   ogSlug="archive"
+  schemaNodes={schemaNodes}
 >
   <section class="panel flex-1" aria-labelledby="archive-heading">
     <div class="panel-header">

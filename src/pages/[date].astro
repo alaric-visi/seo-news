@@ -3,8 +3,9 @@ import type { GetStaticPaths } from 'astro';
 import DayView from '../components/DayView.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { formatDayLong } from '../lib/dates';
-import { groupsForDay, loadNews } from '../lib/query';
-import { collectionJsonLd, dayDescription, dayHeading, dayTitle } from '../lib/seo';
+import { archiveHref, href } from '../lib/paths';
+import { groupsForDay, loadNews, openIncidents } from '../lib/query';
+import { dayDescription, dayHeading, dayPageGraph, dayTitle, incidentRefsForGraph } from '../lib/seo';
 
 export const getStaticPaths = (async () => {
   const data = await loadNews();
@@ -21,6 +22,22 @@ const groups = groupsForDay(data, day);
 const title = dayTitle(day, groups);
 const heading = dayHeading(day, groups);
 const description = dayDescription(day, stories);
+const pageUrl = new URL(Astro.url.pathname, Astro.site).toString();
+const schemaNodes = dayPageGraph({
+  name: `${heading} (${formatDayLong(day)})`,
+  description,
+  url: pageUrl,
+  day,
+  stories,
+  abstract: data.digests.get(day)?.intro,
+  breadcrumbs: [
+    { name: 'SEO News', url: new URL(href(), Astro.site).toString() },
+    { name: 'Archive', url: new URL(archiveHref(), Astro.site).toString() },
+    { name: formatDayLong(day), url: pageUrl },
+  ],
+  incidents: incidentRefsForGraph(data, openIncidents(data), Astro.site),
+  site: Astro.site,
+});
 ---
 
 <BaseLayout
@@ -30,7 +47,7 @@ const description = dayDescription(day, stories);
   ogType="article"
   publishedTime={day}
   ogAlt={`SEO News for ${formatDayLong(day)}: ${heading}`}
-  jsonLd={collectionJsonLd({ name: `${heading} (${formatDayLong(day)})`, description, url: new URL(Astro.url.pathname, Astro.site).toString(), stories })}
+  schemaNodes={schemaNodes}
 >
   <DayView data={data} day={day} />
 </BaseLayout>

@@ -7,7 +7,7 @@ import { tagById } from '../../config/tags';
 import { formatDayLong } from '../../lib/dates';
 import { dayHref } from '../../lib/paths';
 import { activeTags, loadNews } from '../../lib/query';
-import { collectionJsonLd } from '../../lib/seo';
+import { tagPageGraph } from '../../lib/seo';
 
 const MAX_STORIES = 300;
 
@@ -26,6 +26,14 @@ const total = data.tagCounts.get(tag) ?? 0;
 
 const title = `${rule.label} News: Latest SEO Updates | Mike Higgins`;
 const description = rule.intro.length > 160 ? `${rule.intro.slice(0, 157).replace(/\s+\S*$/, '')}…` : rule.intro;
+const pageUrl = new URL(Astro.url.pathname, Astro.site).toString();
+const schemaNodes = tagPageGraph({
+  rule,
+  description: rule.intro,
+  url: pageUrl,
+  stories,
+  site: Astro.site,
+});
 ---
 
 <BaseLayout
@@ -33,7 +41,7 @@ const description = rule.intro.length > 160 ? `${rule.intro.slice(0, 157).replac
   description={description}
   ogSlug={`tag/${tag}`}
   ogAlt={`SEO News: ${rule.label} news`}
-  jsonLd={collectionJsonLd({ name: `${rule.label} news`, description: rule.intro, url: new URL(Astro.url.pathname, Astro.site).toString(), stories })}
+  schemaNodes={schemaNodes}
 >
   <div class="workspace">
     <section class="panel" aria-labelledby="tag-heading">

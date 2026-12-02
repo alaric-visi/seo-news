@@ -1,21 +1,36 @@
 ---
 import DayView from '../components/DayView.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { homeEdition, loadNews } from '../lib/query';
-import { collectionJsonLd } from '../lib/seo';
+import { homeEdition, loadNews, openIncidents } from '../lib/query';
+import { dayPageGraph, incidentRefsForGraph } from '../lib/seo';
 
 const data = await loadNews();
 const { day, soFarToday } = homeEdition(data);
 const title = 'SEO News Today: Every Day in SEO, on One Calendar | Mike Higgins';
 const description =
-  "Today's SEO news in one place: Google's own announcements, core and spam update rollouts from the Search Status Dashboard, Bing's announcements, and coverage from the search trade press, tool vendors, SEO experts and Hacker News.";
+  "Today's SEO news in one place: Google's own announcements, core and spam update rollouts from the Search Status Dashboard, Bing's announcements and coverage from the search trade press, tool vendors, SEO experts and Hacker News.";
+const pageUrl = new URL(Astro.url.pathname, Astro.site).toString();
+const homeStories = day ? [...soFarToday, ...(data.byDay.get(day) ?? [])] : [];
+const schemaNodes = day
+  ? dayPageGraph({
+      name: 'SEO News',
+      description,
+      url: pageUrl,
+      day,
+      stories: homeStories,
+      abstract: data.digests.get(day)?.intro,
+      breadcrumbs: [{ name: 'SEO News', url: pageUrl }],
+      incidents: incidentRefsForGraph(data, openIncidents(data), Astro.site),
+      site: Astro.site,
+    })
+  : [];
 ---
 
 <BaseLayout
   title={title}
   description={description}
   section="today"
-  jsonLd={day ? collectionJsonLd({ name: 'SEO News', description, url: new URL(Astro.url.pathname, Astro.site).toString(), stories: data.byDay.get(day) ?? [] }) : undefined}
+  schemaNodes={schemaNodes}
 >
   {day ? (
     <DayView data={data} day={day} isHome soFarToday={soFarToday} />

@@ -7,7 +7,7 @@ import { FeedParseError, parseFeed, parseGoogleStatus } from '../src/lib/parse';
 import { tagsFor } from '../src/lib/tagging';
 import { PROMPT_VERSION, sanitiseOutput, SUMMARY_MAX_CHARS, SYSTEM_PROMPT } from '../src/lib/llm/prompt';
 import { cleanExcerpt, decodeEntities, plainText, slugify, truncate } from '../src/lib/text';
-import { dayHeading, dayTitle } from '../src/lib/seo';
+import { buildSchemaGraph, dayHeading, dayPageGraph, dayTitle, storyArticleSchema, updatePageGraph } from '../src/lib/seo';
 import type { Story } from '../src/lib/types';
 import { canonicalUrl } from '../src/lib/url';
 import { ATOM, RDF, RSS_FEEDBURNER, RSS_SHARED_LINKS, STATUS_JSON } from './fixtures';
@@ -192,5 +192,90 @@ describe('clustering', () => {
     expect(clusters.get('x')).toBeDefined();
     expect(clusters.get('x')).toBe(clusters.get('y'));
     expect(clusters.has('z')).toBe(false);
+  });
+});
+
+describe('schema.org framework', () => {
+  it('builds a unified @graph with Person, WebSite, CollectionPage, BreadcrumbList and NewsArticle cards', () => {
+    const storyView = {
+      id: '1',
+      dedupeKey: 'https://developers.google.com/search/blog/core',
+      url: 'https://developers.google.com/search/blog/core',
+      title: 'Google: November 2026 core update',
+      sourceId: 'google-search-central',
+      sourceName: 'Google Search Central Blog',
+      sourceCategory: 'official' as const,
+      publishedAt: '2026-11-10T18:06:00Z',
+      firstSeenAt: '2026-11-10T18:10:00Z',
+      day: '2026-11-10',
+      excerpt: null,
+      guid: null,
+      extra: { discussionUrl: 'https://news.ycombinator.com/item?id=123' },
+      tags: ['google', 'core-update'],
+      summary: 'Google started rolling out the November 2026 core update. The rollout may take up to two weeks.',
+      clusterId: 'event:2026-11:core update',
+    };
+
+    const article = storyArticleSchema(storyView);
+    expect(article['@type']).toBe('NewsArticle');
+    expect(article.publisher).toEqual({
+      '@type': 'Organization',
+      name: 'Google Search Central Blog',
+      url: 'https://developers.google.com/search/blog',
+    });
+    expect(article.discussionUrl).toBe('https://news.ycombinator.com/item?id=123');
+    expect(article.about).toHaveLength(2);
+
+    const pageUrl = 'https://seo-news.mikehiggins.me.uk/2026-11-10-google-november-2026-core-update/';
+    const nodes = dayPageGraph({
+      name: 'Google: November 2026 core update',
+      description: 'Daily edition',
+      url: pageUrl,
+      day: '2026-11-10',
+      stories: [storyView],
+      abstract: 'Google released its November 2026 core update.',
+      breadcrumbs: [
+        { name: 'SEO News', url: 'https://seo-news.mikehiggins.me.uk/' },
+        { name: 'Tuesday 10 November 2026', url: pageUrl },
+      ],
+    });
+    const graph = buildSchemaGraph({
+      logoUrl: 'https://seo-news.mikehiggins.me.uk/icon-512.png',
+      ogImage: 'https://seo-news.mikehiggins.me.uk/og/2026-11-10.png',
+      pageNodes: nodes,
+    });
+
+    const types = graph['@graph'].map((n: any) => n['@type']);
+    expect(types).toEqual(['Person', 'WebSite', 'CollectionPage', 'BreadcrumbList']);
+    const page: any = graph['@graph'][2];
+    expect(page.primaryImageOfPage).toEqual({
+      '@type': 'ImageObject',
+      url: 'https://seo-news.mikehiggins.me.uk/og/2026-11-10.png',
+      width: 1200,
+      height: 630,
+    });
+    expect(page.mainEntity.itemListElement[0].item['@type']).toBe('NewsArticle');
+
+    const updateNodes = updatePageGraph({
+      incident: {
+        id: 'INC1',
+        title: 'November 2026 core update',
+        serviceKey: 'ranking',
+        serviceName: 'Ranking',
+        beginAt: '2026-11-10T18:06:00Z',
+        endAt: null,
+        severity: 'high',
+        statusImpact: 'SERVICE_INFORMATION',
+        latestStatus: null,
+        uri: 'https://status.search.google.com/incidents/INC1',
+        updates: [],
+        modifiedAt: '2026-11-10T18:06:00Z',
+      },
+      fullName: 'Google November 2026 core update',
+      description: 'Rollout status and coverage.',
+      url: 'https://seo-news.mikehiggins.me.uk/updates/november-2026-core-update/',
+      stories: [storyView],
+    });
+    expect(updateNodes.map((n: any) => n['@type'])).toEqual(['CollectionPage', 'Event', 'BreadcrumbList']);
   });
 });

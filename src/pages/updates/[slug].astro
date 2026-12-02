@@ -7,7 +7,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import { daysBetween, formatDayLong, formatDayShort, formatTime, londonDay } from '../../lib/dates';
 import { dayHref } from '../../lib/paths';
 import { activeTags, loadNews, rolloutWindowDays, storiesForIncident } from '../../lib/query';
-import { collectionJsonLd } from '../../lib/seo';
+import { updatePageGraph } from '../../lib/seo';
 import type { GoogleIncident } from '../../lib/types';
 
 export const getStaticPaths = (async () => {
@@ -38,6 +38,15 @@ const statusText = isOpen
 
 const title = `${fullName}: Rollout Status, Timeline & SEO Coverage | Mike Higgins`;
 const description = `${fullName}: ${statusText}. Official Google Search Status Dashboard updates and ${stories.length} ${stories.length === 1 ? 'article' : 'articles'} of SEO industry coverage.`;
+const pageUrl = new URL(Astro.url.pathname, Astro.site).toString();
+const schemaNodes = updatePageGraph({
+  incident,
+  fullName,
+  description,
+  url: pageUrl,
+  stories,
+  site: Astro.site,
+});
 ---
 
 <BaseLayout
@@ -47,7 +56,7 @@ const description = `${fullName}: ${statusText}. Official Google Search Status D
   ogType="article"
   publishedTime={startDay}
   ogAlt={`${fullName}: ${statusText}`}
-  jsonLd={collectionJsonLd({ name: fullName, description, url: new URL(Astro.url.pathname, Astro.site).toString(), stories })}
+  schemaNodes={schemaNodes}
 >
   <div class="workspace">
     <section class="panel" aria-labelledby="update-heading">

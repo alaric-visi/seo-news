@@ -73,10 +73,14 @@ const label = isToday ? 'Today' : isHome && isYesterday ? 'Yesterday' : isHome ?
           </div>
           <ul class="space-y-1">
             {soFarToday.map((s) => (
-              <li class="text-[13px] leading-snug">
-                <span class="mono text-[11px] text-[var(--text-dim)]">{formatTime(s.publishedAt)}</span>{' '}
-                <span class:list={['font-medium', s.sourceCategory === 'official' ? 'text-accent' : 'text-foreground/85']}>{s.sourceName}:</span>{' '}
-                <a href={s.url} rel="noopener" target="_blank" class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{s.title}</a>
+              <li class="text-[13px] leading-snug" itemscope itemtype="https://schema.org/NewsArticle">
+                <time datetime={s.publishedAt} itemprop="datePublished" class="mono text-[11px] text-[var(--text-dim)]">{formatTime(s.publishedAt)}</time>{' '}
+                <span itemprop="publisher" itemscope itemtype="https://schema.org/Organization" class:list={['font-medium', s.sourceCategory === 'official' ? 'text-accent' : 'text-foreground/85']}>
+                  <span itemprop="name">{s.sourceName}</span>
+                </span>:{' '}
+                <a href={s.url} itemprop="url" rel="noopener" target="_blank" class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                  <span itemprop="headline">{s.title}</span>
+                </a>
               </li>
             ))}
           </ul>

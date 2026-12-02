@@ -34,14 +34,22 @@ const recent = data.incidents.filter((i) => i.endAt).slice(0, 6);
         return (
           <a
             href={updateHref(slug)}
+            itemscope
+            itemtype="https://schema.org/Event"
+            itemprop="url"
             aria-current={i.id === currentId ? 'page' : undefined}
             class:list={['info-card block transition-colors hover:border-[var(--accent-hex)]', i.id === currentId && 'border-[var(--accent-hex)]']}
           >
+            <meta itemprop="startDate" content={i.beginAt} />
+            <span itemprop="organizer" itemscope itemtype="https://schema.org/Organization">
+              <meta itemprop="name" content="Google" />
+              <meta itemprop="url" content="https://status.search.google.com/" />
+            </span>
             <span class="status-badge info-card-title">
               <span class="status-badge-dot animate-pulse motion-reduce:animate-none" aria-hidden="true"></span>
               {isRanking ? 'Rolling out' : 'Ongoing'}
             </span>
-            <p class="mt-1.5 text-sm font-semibold text-foreground">{i.title}</p>
+            <p class="mt-1.5 text-sm font-semibold text-foreground" itemprop="name">{i.title}</p>
             <p class="mono mt-0.5 text-[11px] text-muted-foreground">
               Started {formatDayShort(londonDay(i.beginAt))} · day {day}{window ? ` of up to ${window}` : ''}
             </p>
@@ -64,9 +72,15 @@ const recent = data.incidents.filter((i) => i.endAt).slice(0, 6);
               const length = daysBetween(start, end) + 1;
               const slug = data.incidentSlugs.get(i.id)!;
               return (
-                <li>
-                  <a href={updateHref(slug)} aria-current={i.id === currentId ? 'page' : undefined} class="group block">
-                    <span class:list={['text-[13px] group-hover:text-foreground', i.id === currentId ? 'font-medium text-accent' : 'text-foreground/90']}>{i.title}</span>
+                <li itemscope itemtype="https://schema.org/Event">
+                  <meta itemprop="startDate" content={i.beginAt} />
+                  <meta itemprop="endDate" content={i.endAt!} />
+                  <span itemprop="organizer" itemscope itemtype="https://schema.org/Organization">
+                    <meta itemprop="name" content="Google" />
+                    <meta itemprop="url" content="https://status.search.google.com/" />
+                  </span>
+                  <a href={updateHref(slug)} itemprop="url" aria-current={i.id === currentId ? 'page' : undefined} class="group block">
+                    <span itemprop="name" class:list={['text-[13px] group-hover:text-foreground', i.id === currentId ? 'font-medium text-accent' : 'text-foreground/90']}>{i.title}</span>
                     <span class="mono block text-[11px] text-[var(--text-dim)]">
                       {i.serviceName && i.serviceName !== 'Ranking' && `${i.serviceName} · `}{formatDayShort(start)}{start !== end && ` – ${formatDayShort(end)}`} · {length} {length === 1 ? 'day' : 'days'}
                     </span>

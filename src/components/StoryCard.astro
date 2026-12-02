@@ -1,5 +1,6 @@
 ---
-import { CATEGORY_LABELS } from '../config/sources';
+import { CATEGORY_LABELS, sourceById } from '../config/sources';
+import { tagById } from '../config/tags';
 import { formatDayShort, formatTime } from '../lib/dates';
 import type { StoryView } from '../lib/query';
 import TagChip from './TagChip.astro';
@@ -15,9 +16,11 @@ const { story, showDate = false, headingLevel = 'h3' } = Astro.props;
 const official = story.sourceCategory === 'official';
 const Heading = headingLevel;
 const discussionUrl = typeof story.extra.discussionUrl === 'string' ? story.extra.discussionUrl : null;
+const sourceHomepage = sourceById(story.sourceId)?.homepage;
+const keywordList = story.tags.map((id) => tagById(id)?.label ?? id).join(', ');
 ---
 
-<article class:list={['card', official && 'card-official']}>
+<article class:list={['card', official && 'card-official']} itemscope itemtype="https://schema.org/NewsArticle">
   <div class="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px]">
     {official ? (
       <span class="badge-official">
@@ -27,15 +30,18 @@ const discussionUrl = typeof story.extra.discussionUrl === 'string' ? story.extr
     ) : (
       <span class="k">{CATEGORY_LABELS[story.sourceCategory]}</span>
     )}
-    <span class="font-medium text-foreground/90">{story.sourceName}</span>
+    <span class="font-medium text-foreground/90" itemprop="publisher" itemscope itemtype="https://schema.org/Organization">
+      <span itemprop="name">{story.sourceName}</span>
+      {sourceHomepage && <meta itemprop="url" content={sourceHomepage} />}
+    </span>
     <span class="text-muted-foreground" aria-hidden="true">·</span>
-    <time datetime={story.publishedAt} class="mono text-[11px] text-muted-foreground">
+    <time datetime={story.publishedAt} itemprop="datePublished" class="mono text-[11px] text-muted-foreground">
       {showDate && `${formatDayShort(story.day)}, `}{formatTime(story.publishedAt)}
     </time>
   </div>
 
-  <Heading class="text-[15px] font-semibold leading-snug tracking-[-0.01em]">
-    <a href={story.url} class="text-foreground decoration-primary/70 underline-offset-4 hover:underline" rel="noopener" target="_blank">
+  <Heading class="text-[15px] font-semibold leading-snug tracking-[-0.01em]" itemprop="headline">
+    <a href={story.url} itemprop="url" class="text-foreground decoration-primary/70 underline-offset-4 hover:underline" rel="noopener" target="_blank">
       {story.title}<span class="sr-only"> (opens on {story.sourceName})</span>
     </a>
   </Heading>
@@ -43,15 +49,16 @@ const discussionUrl = typeof story.extra.discussionUrl === 'string' ? story.extr
   {story.summary && (
     <p class="mt-2 text-[13.5px] leading-relaxed text-muted-foreground">
       <span class="badge-ai mr-1.5 align-middle" title="Written by AI from the headline and feed description">AI summary</span>
-      {story.summary}
+      <span itemprop="description">{story.summary}</span>
     </p>
   )}
 
   {(story.tags.length > 0 || discussionUrl) && (
     <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
+      {keywordList && <meta itemprop="keywords" content={keywordList} />}
       {story.tags.map((t) => <TagChip tag={t} />)}
       {discussionUrl && (
-        <a href={discussionUrl} rel="noopener" target="_blank" class="mono ml-1 text-[11px] text-accent hover:underline">Discussion →</a>
+        <a href={discussionUrl} itemprop="discussionUrl" rel="noopener" target="_blank" class="mono ml-1 text-[11px] text-accent hover:underline">Discussion →</a>
       )}
     </div>
   )}
