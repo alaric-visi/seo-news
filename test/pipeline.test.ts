@@ -5,7 +5,7 @@ import { addDays, londonDay, parseFeedDate } from '../src/lib/dates';
 import { toStories } from '../src/lib/ingest';
 import { FeedParseError, parseFeed, parseGoogleStatus } from '../src/lib/parse';
 import { tagsFor } from '../src/lib/tagging';
-import { PROMPT_VERSION, sanitiseOutput, SUMMARY_MAX_CHARS, SYSTEM_PROMPT } from '../src/lib/llm/prompt';
+import { matchShortId, PROMPT_VERSION, ResponseSchema, sanitiseOutput, SUMMARY_MAX_CHARS, SYSTEM_PROMPT } from '../src/lib/llm/prompt';
 import { cleanExcerpt, decodeEntities, plainText, slugify, truncate } from '../src/lib/text';
 import { buildSchemaGraph, dayHeading, dayPageGraph, dayTitle, storyArticleSchema, updatePageGraph } from '../src/lib/seo';
 import type { Story } from '../src/lib/types';
@@ -154,6 +154,16 @@ describe('text and URLs', () => {
     expect(sanitiseOutput('Google updated Search Console — affecting crawl stats — across properties.')).toBe(
       'Google updated Search Console, affecting crawl stats, across properties.',
     );
+    expect(ResponseSchema.parse({ summaries: { s1: 'First summary.', '2': 'Second summary.' } }).summaries).toEqual(
+      expect.arrayContaining([
+        { id: 's1', summary: 'First summary.' },
+        { id: '2', summary: 'Second summary.' },
+      ]),
+    );
+    const wanted = new Set(['s1', 's2']);
+    expect(matchShortId('S1', wanted)).toBe('s1');
+    expect(matchShortId('2', wanted)).toBe('s2');
+    expect(matchShortId('s9', wanted)).toBeNull();
   });
 });
 

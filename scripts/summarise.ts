@@ -16,6 +16,7 @@ import { chatJsonWithRetry } from '../src/lib/llm/deepseek';
 import {
   buildUserMessage,
   INTRO_MAX_CHARS,
+  matchShortId,
   PROMPT_VERSION,
   ResponseSchema,
   sanitiseOutput,
@@ -30,7 +31,7 @@ import type { Story, StorySummary } from '../src/lib/types';
 import { flag, loadEnv } from './env';
 
 /** Stories summarised per request; every request still sees all the day's headlines for context. */
-const CHUNK = 25;
+const CHUNK = 8;
 
 loadEnv();
 
@@ -100,49 +101,71 @@ async function main() {
       }
 
       try {
-        calls++;
-        const result = await chatJsonWithRetry({
-          apiKey: apiKey!,
-          model,
-          messages: [
-            { role: 'system', content: SYSTEM_PROMPT },
-            { role: 'user', content: user },
-          ],
-        });
-        tokens.prompt += result.usage.promptTokens;
-        tokens.completion += result.usage.completionTokens;
-        tokens.cacheHit += result.usage.cacheHitTokens;
+        const requestChunk = async (ids: string[], includeIntro: boolean) => {
+          calls++;
+          const msg = buildUserMessage(day, items, ids, includeIntro);
+          const result = await chatJsonWithRetry({
+            apiKey: apiKey!,
+            model,
+            messages: [
+              { role: 'system', content: SYSTEM_PROMPT },
+              { role: 'user', content: msg },
+            ],
+          });
+          tokens.prompt += result.usage.promptTokens;
+          tokens.completion += result.usage.completionTokens;
+          tokens.cacheHit += result.usage.cacheHitTokens;
 
-        const parsed = ResponseSchema.safeParse(result.json);
-        if (!parsed.success) throw new Error(`Unexpected response shape: ${parsed.error.message.slice(0, 200)}`);
-        const now = new Date().toISOString();
-        const wanted = new Set(chunk);
-        const rows: StorySummary[] = parsed.data.summaries
-          .filter((s) => wanted.has(s.id) && s.summary.trim())
-          .map((s) => ({
-            storyId: idMap.get(s.id)!,
-            summary: truncate(sanitiseOutput(s.summary), SUMMARY_MAX_CHARS),
-            model: result.model,
-            promptVersion: PROMPT_VERSION,
-            createdAt: now,
-          }));
-        await store.upsertSummaries(rows);
-        written += rows.length;
-        if (rows.length < chunk.length) console.warn(`  ${chunk.length - rows.length} summaries missing from the response`);
-
-        if (writeIntro) {
-          const intro = parsed.data.intro ? sanitiseOutput(parsed.data.intro) : '';
-          if (intro) {
-            await store.upsertDigest({
-              day,
-              intro: truncate(intro, INTRO_MAX_CHARS),
-              storyCount: dayStories.length,
+          const parsed = ResponseSchema.safeParse(result.json);
+          if (!parsed.success) throw new Error(`Unexpected response shape: ${parsed.error.message.slice(0, 200)}`);
+          const now = new Date().toISOString();
+          const wanted = new Set(ids);
+          const matched = new Map<string, StorySummary>();
+          for (const s of parsed.data.summaries) {
+            const key = matchShortId(s.id, wanted);
+            if (!key || !s.summary.trim()) continue;
+            matched.set(key, {
+              storyId: idMap.get(key)!,
+              summary: truncate(sanitiseOutput(s.summary), SUMMARY_MAX_CHARS),
               model: result.model,
               promptVersion: PROMPT_VERSION,
               createdAt: now,
             });
-          } else {
-            console.warn('  intro missing from the response');
+          }
+          const rows = [...matched.values()];
+          if (rows.length) await store.upsertSummaries(rows);
+          written += rows.length;
+
+          if (includeIntro) {
+            const intro = parsed.data.intro ? sanitiseOutput(parsed.data.intro) : '';
+            if (intro) {
+              await store.upsertDigest({
+                day,
+                intro: truncate(intro, INTRO_MAX_CHARS),
+                storyCount: dayStories.length,
+                model: result.model,
+                promptVersion: PROMPT_VERSION,
+                createdAt: now,
+              });
+            } else {
+              console.warn('  intro missing from the response');
+            }
+          }
+          return {
+            missingIds: ids.filter((id) => !matched.has(id)),
+            rawCount: parsed.data.summaries.length,
+            rawKeys: typeof result.json === 'object' && result.json ? Object.keys(result.json as object) : [],
+          };
+        };
+
+        let { missingIds, rawCount, rawKeys } = await requestChunk(chunk, writeIntro);
+        if (missingIds.length) {
+          console.warn(
+            `  ${missingIds.length} summaries missing (got ${rawCount}, keys=${rawKeys.join(',')}); retrying missing IDs…`,
+          );
+          ({ missingIds } = await requestChunk(missingIds, false));
+          if (missingIds.length) {
+            console.warn(`  ${missingIds.length} summaries still missing after retry: ${missingIds.join(', ')}`);
           }
         }
       } catch (err) {
