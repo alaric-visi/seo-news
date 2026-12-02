@@ -10,12 +10,6 @@
 
 [Live Calendar](https://seo-news.mikehiggins.me.uk/) · [RSS Feed](https://seo-news.mikehiggins.me.uk/rss.xml) · [Archive](https://seo-news.mikehiggins.me.uk/archive/)
 
-<a href="https://github.com/alaric-visi/seo-news/raw/main/media/seo-news-launch.mp4">
-  <img src="media/seo-news-launch.gif" width="860" alt="SEO News launch film: nineteen source tabs collapse into one calendar, a day opens to Google's core update with coverage grouped under it, the rollout progress, an AI brief and the archive" />
-</a>
-
-<sub>▶ <a href="https://github.com/alaric-visi/seo-news/raw/main/media/seo-news-launch.mp4">Watch the 26-second film with sound (MP4, 1080p)</a></sub>
-
 </div>
 
 ---
@@ -349,25 +343,6 @@ Social cards (1200 x 630 PNG) are rasterised dynamically during the Astro compil
 * **Rust-Based Rasterisation**: `@resvg/resvg-js` renders the resulting SVG markup into high-density PNG buffers.
 * **Embedded Font Glyphs**: TrueType and WOFF font files for `Inter` (weights 400, 600 and 700) and `DM Mono` (weights 400 and 500) are loaded directly from `@fontsource` packages and embedded into the renderer memory space.
 * **Dynamic Title Fitting**: Headline text dynamically scales its font size (`68px`, `58px`, `50px` or `42px`) based on string length to guarantee clean, unclipped three-line layouts.
-
----
-
-### 8. Programmatic Launch Film Engine (`media/launch/`)
-
-The launch film embedded in this repository is built entirely through code rather than video editing software. The source pipeline lives in `media/launch/`:
-
-```
-media/launch/
-├── film.js          # Pure functional animation scene: seek(timestamp) -> DOM state
-├── audio.mjs        # Algorithmic synthesiser: 120 BPM D minor score and sound FX -> mix.wav
-├── cues.mjs         # Visual event timestamp exporter (ticks, drops, morphs) -> cues.json
-├── index.html       # Visual staging harness (1920x1080)
-└── render.mjs       # Headless Playwright capture -> ffmpeg temporal blur -> MP4
-```
-
-* **Pure State Functional Rendering**: `film.js` models the visual layout as a strict mathematical function of playback time `t`. Scrubbing or seeking is completely deterministic.
-* **Synthesised Sound Architecture**: `audio.mjs` implements an algorithmic audio synthesiser in Node.js. It generates rhythmic drum sequences, sub-bass lines, chord stabs, sweeping noise risers and precise micro-sound effects directly into a 44.1 kHz 16-bit stereo WAV buffer.
-* **Temporal Motion Blur**: `render.mjs` drives headless Chromium via Playwright, capturing frames at sub-interval steps and accumulating them with an FFmpeg blending filter to produce smooth 60 fps motion blur.
 
 ---
 
