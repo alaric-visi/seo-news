@@ -7,7 +7,7 @@ Technical notes for running and changing SEO News. The [README](../README.md) de
 ```
 GitHub Action (05:15 UTC daily)
   1. npm run news:fetch       feeds -> Supabase (new stories, Google incidents, run log)
-  2. npm run news:summarise   DeepSeek one-line summaries + a daily intro -> Supabase
+  2. npm run news:summarise   DeepSeek paragraph summaries + a daily intro -> Supabase
   3. POST Netlify build hook
 Netlify build
   Astro reads Supabase (read-only key) and renders static pages
@@ -92,11 +92,13 @@ Webmaster Tools, and submit `https://seo-news.mikehiggins.me.uk/sitemap.xml`.
 
 [`scripts/summarise.ts`](../scripts/summarise.ts) sends one request per day to DeepSeek
 (`deepseek-flash`, JSON mode, thinking off) containing that day's headlines and
-excerpts. It writes one sentence per new story and, for days with 5+ stories, a short
-intro, which is rewritten when late stories arrive. The prompt (in
-[`src/lib/llm/prompt.ts`](../src/lib/llm/prompt.ts)) allows only facts in the headline and
-excerpt. Every summary is labelled "AI summary" on the page and stored with its model
-and prompt version. At current prices this costs well under $1 a month.
+excerpts. It writes a sharp 2 to 3 sentence technical paragraph per new story and,
+for days with 5+ stories, a short intro, which is rewritten when late stories arrive.
+Pass `--upgrade` to regenerate summaries written by older prompt versions. The prompt
+(in [`src/lib/llm/prompt.ts`](../src/lib/llm/prompt.ts)) enforces British English,
+no Oxford commas, no em dashes and allows only facts in the headline and excerpt.
+Every summary is labelled "AI summary" on the page and stored with its model and
+prompt version (`v3`). At current prices this costs well under $1 a month.
 
 ## Later
 

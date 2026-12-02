@@ -5,6 +5,7 @@ import { addDays, londonDay, parseFeedDate } from '../src/lib/dates';
 import { toStories } from '../src/lib/ingest';
 import { FeedParseError, parseFeed, parseGoogleStatus } from '../src/lib/parse';
 import { tagsFor } from '../src/lib/tagging';
+import { PROMPT_VERSION, sanitiseOutput, SUMMARY_MAX_CHARS, SYSTEM_PROMPT } from '../src/lib/llm/prompt';
 import { cleanExcerpt, decodeEntities, plainText, slugify, truncate } from '../src/lib/text';
 import { dayHeading, dayTitle } from '../src/lib/seo';
 import type { Story } from '../src/lib/types';
@@ -130,6 +131,16 @@ describe('text and URLs', () => {
     expect(dayHeading('2026-11-10', [{ lead, others: [], elsewhere: [] }])).toBe('Google: November 2026 core update');
     expect(dayTitle('2026-11-10', [{ lead, others: [], elsewhere: [] }, { lead: second, others: [], elsewhere: [] }]))
       .toBe('Google: November 2026 core update & Bing Webmaster Tools update: SEO News (10 Nov 2026) | Mike Higgins');
+  });
+  it('sanitises AI summary output and enforces v3 paragraph prompt settings', () => {
+    expect(PROMPT_VERSION).toBe('v3');
+    expect(SUMMARY_MAX_CHARS).toBeGreaterThanOrEqual(500);
+    expect(SYSTEM_PROMPT).toContain('British English');
+    expect(SYSTEM_PROMPT).toContain('Never use the em dash');
+    expect(SYSTEM_PROMPT).toContain('Never use the Oxford comma');
+    expect(sanitiseOutput('Google updated Search Console — affecting crawl stats — across properties.')).toBe(
+      'Google updated Search Console, affecting crawl stats, across properties.',
+    );
   });
 });
 

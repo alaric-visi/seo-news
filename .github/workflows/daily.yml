@@ -11,6 +11,11 @@ on:
         description: 'How many recent days to summarise (use more to backfill)'
         default: '3'
         required: false
+      upgrade_summaries:
+        description: 'Regenerate existing summaries written by older prompt versions'
+        type: boolean
+        default: false
+        required: false
 
 concurrency:
   group: daily-seo-news
@@ -49,7 +54,7 @@ jobs:
       - name: Write AI summaries
         # Optional: a DeepSeek outage must not stop the day's stories being published.
         continue-on-error: true
-        run: npm run news:summarise -- --days=${{ inputs.summarise_days || '3' }}
+        run: npm run news:summarise -- --days=${{ inputs.summarise_days || '3' }}${{ inputs.upgrade_summaries && ' --upgrade' || '' }}
 
       - name: Rebuild the site
         if: ${{ steps.fetch.outcome == 'success' }}

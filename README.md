@@ -71,7 +71,7 @@ The application is engineered as an immutable static site generated with Astro 5
 
 ## Architectural Principles
 
-1. **Zero Content Scraping**: The database stores headlines, publication timestamps, canonical source URLs and authorial metadata. Feed descriptions are truncated to 280 characters and retained strictly in private storage to support classification and summarisation; raw article body text is never stored or served.
+1. **Zero Content Scraping**: The database stores headlines, publication timestamps, canonical source URLs and authorial metadata. Feed descriptions are truncated to 800 characters and retained strictly in private storage to support classification and summarisation; raw article body text is never stored or served.
 2. **Strict Temporal Partitioning**: Because search news breaks across international boundaries, all calendar days are anchored strictly to the `Europe/London` timezone (accounting for GMT and British Summer Time). A story published at 23:30 in New York belongs to the following calendar day in London.
 3. **Decoupled Persistence**: An abstract storage contract (`NewsStore`) isolates database calls from build routines. The pipeline runs equally well against Supabase PostgreSQL in production or a lightweight local JSON file (`.data/local-store.json`) for offline development.
 4. **Compile-Time Static Composition**: All HTML pages, XML feeds and social preview cards are rendered at compile time. The production edge contains zero runtime database connections, ensuring resilience against upstream outages and high traffic spikes.
@@ -213,16 +213,17 @@ Taxonomy classification runs dynamically during compilation rather than being fi
 
 ### 4. LLM Summarisation and Synthesis (`scripts/summarise.ts`)
 
-The summarisation layer produces concise one-sentence summaries for individual stories alongside an overarching daily briefing for busy days.
+The summarisation layer produces concise technical paragraph summaries for individual stories alongside an overarching daily briefing for busy days.
 
 ```
 +-------------------------------------------------------------------------+
 | Prompt Isolation & Anti-Hallucination Framework                         |
 |                                                                         |
 | 1. System Prompt Specification:                                         |
-|    - Plain British English only; no hype, emojis, exclamation marks     |
+|    - Sharp, technical British English; no hype, emojis or markdown      |
+|    - Strict punctuation: no em dashes and no Oxford commas              |
 |    - Grounding: Strictly forbidden from using external knowledge        |
-|    - Single sentence summaries <= 30 words                              |
+|    - Story summaries: 2 to 3 technical sentences (45 to 75 words)       |
 |    - Daily overview: 2 concise paragraphs (90-170 words total)          |
 |                                                                         |
 | 2. Prompt Injection Defence:                                            |
@@ -241,9 +242,9 @@ The summarisation layer produces concise one-sentence summaries for individual s
 #### Token Efficiency and Id Invalidation
 
 * **Short Identifier Mapping**: To minimise prompt payload costs, stories are mapped to transient keys (`s1`, `s2`, `s3`) before transmission. The script maps responses back to UUIDs upon return.
-* **Chunked Execution**: Days with heavy news volume are partitioned into 40-story chunks, ensuring LLM output limits are never exceeded while retaining context across the full day.
+* **Chunked Execution**: Days with heavy news volume are partitioned into 25-story chunks, ensuring LLM output limits are never exceeded while retaining context across the full day.
 * **Editorial Invalidation**: Day intros are generated for days with five or more stories (`MIN_EDITION_STORIES`). If late-arriving stories are fetched after an intro was initially generated, the story count discrepancy triggers an automatic rewrite.
-* **Audit Trail**: Every generated summary and intro record is committed to PostgreSQL along with the generating model name and prompt version string (`v2`), allowing historical prompt tracking and targeted regeneration.
+* **Audit Trail**: Every generated summary and intro record is committed to PostgreSQL along with the generating model name and prompt version string (`v3`), allowing historical prompt tracking and targeted regeneration via `--upgrade`.
 
 ---
 
@@ -377,7 +378,7 @@ media/launch/
 ├── public/                      # Static favicons, web manifest and brand logo
 ├── scripts/
 │   ├── fetch.ts                 # Source poll, parse, canonicalise and ingest script
-│   ├── summarise.ts             # DeepSeek AI one-line summary and intro generator
+│   ├── summarise.ts             # DeepSeek AI technical paragraph summary and intro generator
 │   └── env.ts                   # Environment variable parser and CLI flag loader
 ├── src/
 │   ├── config/

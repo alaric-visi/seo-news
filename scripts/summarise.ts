@@ -1,5 +1,5 @@
 /**
- * Writes AI one-line summaries for new stories and an intro paragraph for each day,
+ * Writes AI technical paragraph summaries for new stories and an intro for each day,
  * using DeepSeek. Works only from headlines and feed excerpts.
  *
  * Runs after the fetch. Without DEEPSEEK_API_KEY it logs and exits cleanly, so the
@@ -8,6 +8,7 @@
  *   npm run news:summarise                       # the last 3 London days
  *   npm run news:summarise -- --days=10          # the last 10 days (backfill)
  *   npm run news:summarise -- --day=2026-11-10   # one day
+ *   npm run news:summarise -- --upgrade          # regenerate summaries from older prompt versions
  *   npm run news:summarise -- --dry-run          # print the requests, call nothing
  */
 import { addDays, todayInLondon } from '../src/lib/dates';
@@ -17,6 +18,7 @@ import {
   INTRO_MAX_CHARS,
   PROMPT_VERSION,
   ResponseSchema,
+  sanitiseOutput,
   SUMMARY_MAX_CHARS,
   SYSTEM_PROMPT,
   toPromptItems,
@@ -28,12 +30,13 @@ import type { Story, StorySummary } from '../src/lib/types';
 import { flag, loadEnv } from './env';
 
 /** Stories summarised per request; every request still sees all the day's headlines for context. */
-const CHUNK = 40;
+const CHUNK = 25;
 
 loadEnv();
 
 async function main() {
   const dryRun = Boolean(flag('dry-run'));
+  const upgrade = Boolean(flag('upgrade'));
   const apiKey = process.env.DEEPSEEK_API_KEY;
   const model = process.env.DEEPSEEK_MODEL || 'deepseek-flash';
   if (!apiKey && !dryRun) {
@@ -51,8 +54,8 @@ async function main() {
     store.listSummaries(),
     store.listDigests(),
   ]);
-  const summarised = new Set(summaries.map((s) => s.storyId));
-  const digestCount = new Map(digests.map((d) => [d.day, d.storyCount]));
+  const summaryById = new Map(summaries.map((s) => [s.storyId, s]));
+  const digestByDay = new Map(digests.map((d) => [d.day, d]));
 
   const byDay = new Map<string, Story[]>();
   for (const s of stories) {
@@ -67,9 +70,15 @@ async function main() {
 
   for (const day of [...byDay.keys()].sort()) {
     const dayStories = byDay.get(day)!.sort((a, b) => a.publishedAt.localeCompare(b.publishedAt));
-    const missing = dayStories.filter((s) => !summarised.has(s.id));
-    // Intros are rewritten when late stories arrive, but not for thin days (it would be padding).
-    const needIntro = dayStories.length >= MIN_EDITION_STORIES && digestCount.get(day) !== dayStories.length;
+    const missing = dayStories.filter((s) => {
+      const existing = summaryById.get(s.id);
+      return !existing || (upgrade && existing.promptVersion !== PROMPT_VERSION);
+    });
+    // Intros are rewritten when late stories arrive (or on --upgrade), but not for thin days.
+    const existingDigest = digestByDay.get(day);
+    const needIntro =
+      dayStories.length >= MIN_EDITION_STORIES &&
+      (existingDigest?.storyCount !== dayStories.length || (upgrade && existingDigest?.promptVersion !== PROMPT_VERSION));
     if (!missing.length && !needIntro) continue;
 
     const { items, idMap } = toPromptItems(dayStories);
@@ -112,7 +121,7 @@ async function main() {
           .filter((s) => wanted.has(s.id) && s.summary.trim())
           .map((s) => ({
             storyId: idMap.get(s.id)!,
-            summary: truncate(s.summary.trim(), SUMMARY_MAX_CHARS),
+            summary: truncate(sanitiseOutput(s.summary), SUMMARY_MAX_CHARS),
             model: result.model,
             promptVersion: PROMPT_VERSION,
             createdAt: now,
@@ -122,7 +131,7 @@ async function main() {
         if (rows.length < chunk.length) console.warn(`  ${chunk.length - rows.length} summaries missing from the response`);
 
         if (writeIntro) {
-          const intro = parsed.data.intro?.trim();
+          const intro = parsed.data.intro ? sanitiseOutput(parsed.data.intro) : '';
           if (intro) {
             await store.upsertDigest({
               day,

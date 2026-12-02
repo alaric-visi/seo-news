@@ -5,7 +5,7 @@ import { cleanExcerpt, plainText, truncate } from './text';
 import type { NewStory } from './types';
 import { canonicalUrl } from './url';
 
-export const EXCERPT_MAX = 280;
+export const EXCERPT_MAX = 800;
 /** Allow for clock skew and feeds that post slightly ahead. */
 const FUTURE_TOLERANCE_MS = 6 * 3_600_000;
 
