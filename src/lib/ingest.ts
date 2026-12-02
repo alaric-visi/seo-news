@@ -30,6 +30,11 @@ export function toStories(items: RawItem[], source: SourceConfig, now: Date): Ne
     if (!title) continue;
     const excerptText = item.description ? cleanExcerpt(plainText(item.description)) : '';
 
+    if (source.includePatterns?.length) {
+      const haystack = `${title}\n${excerptText}`;
+      if (!source.includePatterns.some((re) => re.test(haystack))) continue;
+    }
+
     seen.add(dedupeKey);
     out.push({
       dedupeKey,

@@ -89,6 +89,19 @@ describe('toStories', () => {
     expect(stories.map((s) => s.url)).toEqual(['https://rdf.example.com/future']);
     expect(stories[0].publishedAt).toBe(NOW.toISOString());
   });
+
+  it('filters broad feeds using includePatterns against title and excerpt', () => {
+    const base = parseFeed(RDF, 'https://rdf.example.com/')[0];
+    const matchTitle = { ...base, url: 'https://rdf.example.com/a', title: 'New Core Web Vitals INP guidance', description: 'Short note.' };
+    const matchExcerpt = { ...base, url: 'https://rdf.example.com/b', title: 'Chrome 156 release', description: 'Includes Googlebot rendering changes.' };
+    const offTopic = { ...base, url: 'https://rdf.example.com/c', title: 'Fashion Gift Guide 2026', description: 'Holiday shopping picks.' };
+    const stories = toStories(
+      [matchTitle, matchExcerpt, offTopic],
+      source({ includePatterns: [/\b(core web vitals|googlebot)\b/i] }),
+      NOW,
+    );
+    expect(stories.map((s) => s.url)).toEqual(['https://rdf.example.com/a', 'https://rdf.example.com/b']);
+  });
 });
 
 describe('dates', () => {

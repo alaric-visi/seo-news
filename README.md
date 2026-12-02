@@ -406,7 +406,7 @@ media/launch/
 
 ## Tracked News Sources
 
-The system polls nineteen primary sources across four distinct categories:
+The system polls 34 enabled sources across four distinct categories (broad feeds such as OpenAI News, Chrome for Developers, SparkToro and Amsive use `includePatterns` keyword filtering to ingest only search-relevant posts):
 
 | Category | Source Name | Endpoint Type | Focus Area |
 |---|---|---|---|
@@ -414,9 +414,13 @@ The system polls nineteen primary sources across four distinct categories:
 | **Official** | Google Search Status Dashboard | JSON API | Real-time tracking of algorithm updates and service disruptions |
 | **Official** | Google Search Documentation | Atom | Technical developer guides and documentation revisions |
 | **Official** | Google The Keyword: Search | RSS | Consumer search features and generative AI product updates |
+| **Official** | Search Off the Record | RSS | Official Google Search Central podcast episodes |
+| **Official** | Schema.org Releases | Atom | Official structured data vocabulary release notes |
+| **Official** | Chrome for Developers | Atom (filtered) | Core Web Vitals, rendering and web performance updates |
+| **Official** | OpenAI News | RSS (filtered) | ChatGPT Search, web crawlers and publisher announcements |
 | **Official** | Bing Search Blog | RSS | Microsoft search engine announcements |
 | **Official** | Bing Webmaster Blog | RSS | Webmaster tools, crawling updates and Bingbot documentation |
-| **Press** | Search Engine Journal | RSS | Daily search industry news, analysis and guides |
+| **Press** | Search Engine Journal | Atom | Daily search industry news, analysis and guides |
 | **Press** | Search Engine Roundtable | RSS | Community discussions, unconfirmed algorithm shifts and commentary |
 | **Press** | Search Engine Watch | RSS | Search engine marketing reporting and industry developments |
 | **Tool Vendors** | Ahrefs Blog | RSS | Search research, data studies and SEO education |
@@ -425,9 +429,20 @@ The system polls nineteen primary sources across four distinct categories:
 | **Tool Vendors** | Sistrix Blog | RSS | Visibility index reports and ranking volatility analysis |
 | **Tool Vendors** | Screaming Frog Blog | RSS | Technical SEO, crawling software and log analysis updates |
 | **Tool Vendors** | Yoast SEO Blog | RSS | Technical WordPress SEO and structured data developments |
+| **Tool Vendors** | Whitespark | RSS | Local search ranking factors and Google Business Profile studies |
+| **Tool Vendors** | SearchPilot | RSS | Controlled SEO A/B split-testing case studies |
+| **Tool Vendors** | Lumar | RSS | Enterprise technical SEO, crawling and site health |
+| **Tool Vendors** | Oncrawl | RSS | Log file analysis, technical SEO and data studies |
+| **Tool Vendors** | SparkToro | RSS (filtered) | Clickstream market-share and zero-click search research |
 | **Community** | GSQi (Glenn Gabe) | RSS | Algorithm update analysis and search volatility audits |
 | **Community** | Marie Haynes Consulting | RSS | Google quality guidelines, algorithms and AI search commentary |
 | **Community** | Growth Memo (Kevin Indig) | RSS | Strategic organic search analysis and search ecosystem economics |
+| **Community** | Sterling Sky | RSS | Local SEO, Google Business Profile changes and map spam research |
+| **Community** | Near Media | RSS | Local search, Google Maps and AI local intent analysis |
+| **Community** | Brodie Clark | RSS | SERP feature tests, Search Console anomalies and rollout tracking |
+| **Community** | DEJAN | RSS | Technical SEO, information retrieval and AI search research |
+| **Community** | iPullRank | RSS | Relevance engineering, AI search architecture and enterprise SEO |
+| **Community** | Amsive | RSS (filtered) | Core update analysis, Discover volatility and E-E-A-T studies |
 | **Community** | Hacker News (SEO Curated) | RSS | Technology discussions mentioning SEO clearing a 50+ score threshold |
 
 ---

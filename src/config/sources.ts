@@ -21,7 +21,13 @@ export interface SourceConfig {
   format: 'feed' | 'google-status';
   enabled: boolean;
   dedupeBy?: 'url' | 'guid';
+  /** Always-applied topic tags for stories from this source. */
   tags?: string[];
+  /**
+   * Optional keyword filter for broad feeds (e.g. OpenAI News, Chrome Developers).
+   * When set, an item is kept only if at least one pattern matches its title or excerpt.
+   */
+  includePatterns?: RegExp[];
   backfillDays?: number;
   timeoutMs?: number;
   notes?: string;
@@ -77,6 +83,58 @@ export const SOURCES: SourceConfig[] = [
     enabled: true,
     tags: ['google'],
     notes: "Google's product blog for Search: feature launches such as AI Mode.",
+  },
+  {
+    id: 'search-off-the-record',
+    name: 'Search Off the Record',
+    url: 'https://search-off-the-record.libsyn.com/rss',
+    homepage: 'https://developers.google.com/search/podcasts/search-off-the-record',
+    category: 'official',
+    format: 'feed',
+    enabled: true,
+    tags: ['google'],
+    backfillDays: 90,
+    notes: 'Official Google Search Central podcast.',
+  },
+  {
+    id: 'schema-org',
+    name: 'Schema.org Releases',
+    url: 'https://github.com/schemaorg/schemaorg/releases.atom',
+    homepage: 'https://schema.org/docs/releases.html',
+    category: 'official',
+    format: 'feed',
+    enabled: true,
+    tags: ['documentation'],
+    backfillDays: 180,
+    notes: 'Official Schema.org vocabulary release notes.',
+  },
+  {
+    id: 'chrome-developers',
+    name: 'Chrome for Developers',
+    url: 'https://developer.chrome.com/static/blog/feed.xml',
+    homepage: 'https://developer.chrome.com/blog',
+    category: 'official',
+    format: 'feed',
+    enabled: true,
+    includePatterns: [
+      /\b(core web vitals|cwv|lcp|inp|cls|ttfb|lighthouse|crux|chrome ux report)\b/i,
+      /\b(googlebot|seo|search|indexing|crawl|prerender|speculation rules|web performance)\b/i,
+    ],
+    notes: 'Filtered to Core Web Vitals, rendering, performance and search-relevant posts.',
+  },
+  {
+    id: 'openai-news',
+    name: 'OpenAI News',
+    url: 'https://openai.com/news/rss.xml',
+    homepage: 'https://openai.com/news/',
+    category: 'official',
+    format: 'feed',
+    enabled: true,
+    tags: ['openai'],
+    includePatterns: [
+      /\b(search|searchgpt|chatgpt search|oai-searchbot|gptbot|crawler|web|publisher|citation|shopping|browser)\b/i,
+    ],
+    notes: 'Filtered to search, web crawling, citations and publisher announcements.',
   },
 
   // --- Bing (official) ---
@@ -199,6 +257,57 @@ export const SOURCES: SourceConfig[] = [
     enabled: true,
     notes: 'Includes some general marketing posts.',
   },
+  {
+    id: 'whitespark',
+    name: 'Whitespark',
+    url: 'https://whitespark.ca/feed/',
+    homepage: 'https://whitespark.ca/blog/',
+    category: 'vendor',
+    format: 'feed',
+    enabled: true,
+    tags: ['local'],
+  },
+  {
+    id: 'searchpilot',
+    name: 'SearchPilot',
+    url: 'https://www.searchpilot.com/resources/case-studies/rss.xml',
+    homepage: 'https://www.searchpilot.com/resources/case-studies/',
+    category: 'vendor',
+    format: 'feed',
+    enabled: true,
+    notes: 'Controlled SEO A/B split-testing case studies.',
+  },
+  {
+    id: 'lumar',
+    name: 'Lumar',
+    url: 'https://www.lumar.io/blog/feed/',
+    homepage: 'https://www.lumar.io/blog/',
+    category: 'vendor',
+    format: 'feed',
+    enabled: true,
+  },
+  {
+    id: 'oncrawl',
+    name: 'Oncrawl',
+    url: 'https://www.oncrawl.com/feed/',
+    homepage: 'https://www.oncrawl.com/technical-seo/',
+    category: 'vendor',
+    format: 'feed',
+    enabled: true,
+  },
+  {
+    id: 'sparktoro',
+    name: 'SparkToro',
+    url: 'https://sparktoro.com/blog/feed/',
+    homepage: 'https://sparktoro.com/blog/',
+    category: 'vendor',
+    format: 'feed',
+    enabled: true,
+    includePatterns: [
+      /\b(seo|search|google|bing|serp|zero[- ]click|clickstream|organic|traffic|ai overview|chatgpt|perplexity|llm|citation|referral)\b/i,
+    ],
+    notes: 'Filtered to search, clickstream, zero-click and AI referral research.',
+  },
 
   // --- Experts & community ---
   // Expert blogs use the 'community' category, which the database already allows.
@@ -228,6 +337,66 @@ export const SOURCES: SourceConfig[] = [
     category: 'community',
     format: 'feed',
     enabled: true,
+  },
+  {
+    id: 'sterling-sky',
+    name: 'Sterling Sky',
+    url: 'https://www.sterlingsky.ca/feed/',
+    homepage: 'https://www.sterlingsky.ca/blog/',
+    category: 'community',
+    format: 'feed',
+    enabled: true,
+    tags: ['local'],
+  },
+  {
+    id: 'near-media',
+    name: 'Near Media',
+    url: 'https://www.nearmedia.co/rss/',
+    homepage: 'https://www.nearmedia.co/',
+    category: 'community',
+    format: 'feed',
+    enabled: true,
+    tags: ['local'],
+  },
+  {
+    id: 'brodie-clark',
+    name: 'Brodie Clark',
+    url: 'https://brodieclark.com/blog/feed/',
+    homepage: 'https://brodieclark.com/blog/',
+    category: 'community',
+    format: 'feed',
+    enabled: true,
+  },
+  {
+    id: 'dejan',
+    name: 'DEJAN',
+    url: 'https://dejan.ai/feed/',
+    homepage: 'https://dejan.ai/blog/',
+    category: 'community',
+    format: 'feed',
+    enabled: true,
+  },
+  {
+    id: 'ipullrank',
+    name: 'iPullRank',
+    url: 'https://ipullrank.com/feed',
+    homepage: 'https://ipullrank.com/blog',
+    category: 'community',
+    format: 'feed',
+    enabled: true,
+  },
+  {
+    id: 'amsive',
+    name: 'Amsive',
+    url: 'https://www.amsive.com/feed/',
+    homepage: 'https://www.amsive.com/insights/seo/',
+    category: 'community',
+    format: 'feed',
+    enabled: true,
+    includePatterns: [
+      /\b(seo|search|google|bing|serp|discover|core update|spam update|ai overview|ai mode|geo|e-e-a-t|gbp|local|organic|ranking|crawl|index|schema)\b/i,
+    ],
+    notes: 'Filtered to SEO, search and local posts from the agency feed.',
   },
   {
     id: 'hacker-news',
