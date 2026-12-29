@@ -1,12 +1,15 @@
 ---
-import { activeTags, groupsForDay, type NewsData, type StoryView } from '../lib/query';
+import { groupsForDay, type NewsData, type StoryView } from '../lib/query';
 import { formatDayLong, formatDayShort, formatTime } from '../lib/dates';
-import { archiveHref, dayHref } from '../lib/paths';
+import { dayHref } from '../lib/paths';
 import { dayHeading } from '../lib/seo';
 import Calendar from './Calendar.astro';
+import ExpandStories from './ExpandStories.astro';
 import GoogleUpdatesPanel from './GoogleUpdatesPanel.astro';
-import StoryGroup from './StoryGroup.astro';
-import TagChip from './TagChip.astro';
+import Hero from './Hero.astro';
+import RolloutCard from './RolloutCard.astro';
+import StoryRow from './StoryRow.astro';
+import Topics from './Topics.astro';
 
 interface Props {
   data: NewsData;
@@ -30,100 +33,83 @@ const official = stories.filter((s) => s.sourceCategory === 'official').length;
 const sources = new Set(stories.map((s) => s.sourceId)).size;
 const isToday = day === data.today;
 const isYesterday = day === data.days.find((d) => d < data.today);
-const label = isToday ? 'Today' : isHome && isYesterday ? 'Yesterday' : isHome ? 'Latest edition' : 'Edition';
+const edition = isToday ? 'Today' : isHome && isYesterday ? 'Yesterday' : 'Latest edition';
+const more = stories.length - 1;
+// Open the first story that has something to read.
+const openIndex = Math.max(0, groups.findIndex((g) => g.lead.summary || g.others.length > 0));
 ---
 
-<div class="workspace">
-  <section class="panel" aria-labelledby="day-heading">
-    <div class="panel-header">
-      <div class="panel-title-wrap">
-        <p class="panel-title">{label}</p>
-        <span class="panel-meta">{stories.length} {stories.length === 1 ? 'story' : 'stories'} · {sources} {sources === 1 ? 'source' : 'sources'}</span>
-        {official > 0 && <span class="panel-meta">{official} official</span>}
-      </div>
-      <nav aria-label="Other days" class="flex items-center gap-1.5">
-        {older && <a href={dayHref(older, data.daySlugs)} rel="prev" class="btn btn-xs">← {formatDayShort(older)}</a>}
-        <a href={archiveHref(day.slice(0, 7))} class="btn btn-xs">Archive</a>
-        {newer && <a href={dayHref(newer, data.daySlugs)} rel="next" class="btn btn-xs">{formatDayShort(newer)} →</a>}
-      </nav>
+<Hero label={isHome ? edition : formatDayLong(day)} titleId="day-heading" long={!isHome}>
+  <Fragment slot="title">
+    {isHome
+      ? <>SEO News for <a href={dayHref(day, data.daySlugs)} class="accent-link"><time datetime={day}>{formatDayLong(day)}</time></a></>
+      : dayHeading(day, groups)}
+  </Fragment>
+  <p class="hero-text">
+    {isHome
+      ? "Google's announcements, algorithm updates and the industry's coverage, grouped by story."
+      : more > 0
+        ? `Plus ${more} more SEO and Google Search ${more === 1 ? 'story' : 'stories'} from ${formatDayLong(day)}, grouped by event.`
+        : `SEO and Google Search news from ${formatDayLong(day)}.`}
+  </p>
+  <nav aria-label="This edition and other days" class="hero-actions">
+    <a href="#stories" class="pill">Read the stories</a>
+    {older && <a href={dayHref(older, data.daySlugs)} rel="prev" class="pill pill-line" aria-label={`Previous day, ${formatDayLong(older)}`}>← {formatDayShort(older)}</a>}
+    {newer && <a href={dayHref(newer, data.daySlugs)} rel="next" class="pill pill-line" aria-label={`Next day, ${formatDayLong(newer)}`}>{formatDayShort(newer)} →</a>}
+  </nav>
+
+  <div slot="stage" class="collage">
+    <div class="float-card collage-main">
+      <Calendar month={day.slice(0, 7)} counts={counts} daySlugs={data.daySlugs} selected={day} today={data.today} />
     </div>
-
-    <div class="panel-body">
-      {!isHome && (
-        <p class="mono mb-1 text-[12px] text-accent">
-          <time datetime={day}>{formatDayLong(day)}</time>
-        </p>
-      )}
-      <h1 id="day-heading" class="text-2xl font-semibold tracking-[-0.02em] text-white sm:text-[28px]">
-        {isHome ? <>SEO News <span class="text-muted-foreground font-normal">· {formatDayLong(day)}</span></> : dayHeading(day, groups)}
-      </h1>
-      <p class="mt-1 text-[13px] text-muted-foreground">
-        {isHome
-          ? "Google's announcements, algorithm updates and the industry's coverage, grouped by story."
-          : stories.length > 1
-            ? `Plus ${stories.length - 1} more SEO and Google Search ${stories.length - 1 === 1 ? 'story' : 'stories'} from ${formatDayLong(day)}, grouped by event.`
-            : `SEO and Google Search news from ${formatDayLong(day)}.`}
-      </p>
-
-      {soFarToday.length > 0 && (
-        <section aria-labelledby="so-far-today" class="card mt-5 border-dashed">
-          <div class="mb-2 flex items-baseline justify-between gap-4">
-            <h2 id="so-far-today" class="section-label">So far today</h2>
-            <a href={dayHref(data.today, data.daySlugs)} class="mono text-[11px] text-accent hover:underline">{formatDayShort(data.today)} →</a>
-          </div>
-          <ul class="space-y-1">
-            {soFarToday.map((s) => (
-              <li class="text-[13px] leading-snug" itemscope itemtype="https://schema.org/NewsArticle">
-                <time datetime={s.publishedAt} itemprop="datePublished" class="mono text-[11px] text-[var(--text-dim)]">{formatTime(s.publishedAt)}</time>{' '}
-                <span itemprop="publisher" itemscope itemtype="https://schema.org/Organization" class:list={['font-medium', s.sourceCategory === 'official' ? 'text-accent' : 'text-foreground/85']}>
-                  <span itemprop="name">{s.sourceName}</span>
-                </span>:{' '}
-                <a href={s.url} itemprop="url" rel="noopener" target="_blank" class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-                  <span itemprop="headline">{s.title}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {digest && (
-        <section aria-labelledby="day-brief" class="info-card mt-5">
-          <div class="mb-2 flex items-center gap-2">
-            <h2 id="day-brief" class="info-card-title">The day in brief</h2>
-            <span class="badge-ai" title="Written by AI from the day's headlines and feed descriptions">AI</span>
-          </div>
-          <div class="space-y-2.5 text-[13.5px] leading-relaxed text-[#d4d4d8]">
-            {introParagraphs.map((p) => <p>{p}</p>)}
-          </div>
-        </section>
-      )}
-
-      <h2 class="section-label mb-3 mt-6">Stories</h2>
-      <ol class="space-y-3">
-        {groups.map((g) => <StoryGroup group={g} daySlugs={data.daySlugs} />)}
-      </ol>
+    <div class="float-card stat collage-top">
+      <p class="stat-label">{isToday ? 'Today' : formatDayShort(day)}</p>
+      <p class="stat-value">{stories.length} {stories.length === 1 ? 'story' : 'stories'}</p>
+      <p class="stat-note">{sources} {sources === 1 ? 'source' : 'sources'}{official > 0 && `, ${official} official`}</p>
     </div>
+    <RolloutCard data={data} />
+  </div>
+</Hero>
+
+{soFarToday.length > 0 && (
+  <section class="section section-split" aria-labelledby="so-far-today">
+    <div class="section-aside">
+      <h2 id="so-far-today" class="section-title">So far today</h2>
+      <p class="section-note"><a href={dayHref(data.today, data.daySlugs)} class="accent-link">{formatDayLong(data.today)}</a></p>
+    </div>
+    <ul class="rules">
+      {soFarToday.map((s) => (
+        <li itemscope itemtype="https://schema.org/NewsArticle">
+          <a href={s.url} itemprop="url" rel="noopener" target="_blank" class="rule-row rule-row-news">
+            <time datetime={s.publishedAt} itemprop="datePublished" class="rule-meta">{formatTime(s.publishedAt)}</time>
+            <span class="rule-name" itemprop="headline">{s.title}</span>
+            <span class="rule-meta" itemprop="publisher" itemscope itemtype="https://schema.org/Organization"><span itemprop="name">{s.sourceName}</span></span>
+          </a>
+        </li>
+      ))}
+    </ul>
   </section>
+)}
 
-  <aside class="panel" aria-label="Google updates, calendar and topics">
-    <GoogleUpdatesPanel data={data} />
-    <section class="side-section" aria-labelledby="calendar-heading">
-      <div class="panel-header">
-        <h2 id="calendar-heading" class="panel-title">Calendar</h2>
-        <a href={archiveHref()} class="btn btn-xs">All months</a>
-      </div>
-      <div class="p-4">
-        <Calendar month={day.slice(0, 7)} counts={counts} daySlugs={data.daySlugs} selected={day} today={data.today} variant="bare" />
-      </div>
-    </section>
-    <section class="side-section" aria-labelledby="topics-heading">
-      <div class="panel-header">
-        <h2 id="topics-heading" class="panel-title">Topics</h2>
-      </div>
-      <div class="flex flex-wrap gap-1.5 p-4">
-        {activeTags(data).map((t) => <TagChip tag={t.id} count={data.tagCounts.get(t.id)} />)}
-      </div>
-    </section>
-  </aside>
-</div>
+{digest && (
+  <section class="brief section-split" aria-labelledby="day-brief">
+    <div class="section-aside">
+      <h2 id="day-brief" class="section-title">The day in brief</h2>
+      <p class="section-note">Written by AI from the day's headlines and feed descriptions.</p>
+    </div>
+    <div class="brief-text">{introParagraphs.map((p) => <p>{p}</p>)}</div>
+  </section>
+)}
+
+<section class="section" id="stories" aria-labelledby="stories-heading">
+  <div class="section-head">
+    <h2 id="stories-heading" class="section-title">Stories</h2>
+    <ExpandStories />
+  </div>
+  <ol class="stories">
+    {groups.map((g, i) => <StoryRow story={g.lead} others={g.others} elsewhere={g.elsewhere} daySlugs={data.daySlugs} index={i + 1} open={i === openIndex} />)}
+  </ol>
+</section>
+
+<GoogleUpdatesPanel data={data} />
+<Topics data={data} />

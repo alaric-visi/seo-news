@@ -1,13 +1,10 @@
 ---
 import '@fontsource-variable/inter';
-import '@fontsource-variable/geist';
-import '@fontsource/dm-mono/400.css';
-import '@fontsource/dm-mono/500.css';
+import '@fontsource/funnel-display/400.css';
 import '../styles/global.css';
 import AboutDialog from '../components/AboutDialog.astro';
 import { formatDayShort, formatTime, londonDay } from '../lib/dates';
-import { archiveHref, href, rssHref, updateHref } from '../lib/paths';
-import { loadNews, openIncidents } from '../lib/query';
+import { archiveHref, href, rssHref } from '../lib/paths';
 import { buildSchemaGraph } from '../lib/seo';
 
 interface Props {
@@ -15,7 +12,7 @@ interface Props {
   description: string;
   /** Page-specific Schema.org nodes merged into the unified JSON-LD @graph. */
   schemaNodes?: Record<string, unknown>[];
-  /** Which segment of the view switcher is current. */
+  /** Which header link is current. */
   section?: 'today' | 'archive' | null;
   /** Open Graph image slug under /og/ (see src/pages/og/[...slug].png.ts). */
   ogSlug?: string;
@@ -43,8 +40,6 @@ const schemaGraph = buildSchemaGraph({
 const indexable = String(import.meta.env.SEO_NEWS_NOINDEX) !== 'true';
 const gaId = import.meta.env.PUBLIC_GA_ID;
 
-const data = await loadNews();
-const rolling = openIncidents(data).filter((i) => i.serviceName === 'Ranking');
 const builtAt = new Date().toISOString();
 ---
 
@@ -64,7 +59,7 @@ const builtAt = new Date().toISOString();
     )}
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#09090b" />
+    <meta name="theme-color" content="#f4f5f5" />
     <link rel="icon" type="image/svg+xml" href={href('favicon.svg')} />
     <link rel="icon" type="image/png" sizes="32x32" href={href('favicon.png')} />
     <link rel="apple-touch-icon" href={href('apple-touch-icon.png')} />
@@ -97,64 +92,59 @@ const builtAt = new Date().toISOString();
     <meta name="twitter:image" content={ogImage} />
     <meta name="twitter:image:alt" content={imageAlt} />
 
+    <script is:inline>
+      // Before first paint: stories collapse only when they can be opened again.
+      document.documentElement.classList.add('js');
+      try { if (localStorage.getItem('seo-news:expand') === '1') document.documentElement.classList.add('expand-all'); } catch (e) {}
+    </script>
     <script type="application/ld+json" set:html={JSON.stringify(schemaGraph)} />
   </head>
   <body class="flex min-h-screen flex-col">
-    <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground">Skip to content</a>
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-ink focus:px-5 focus:py-3 focus:text-white">Skip to content</a>
 
-    <header class="app-header">
-      <div class="header-brand">
-        <a href={href()} class="brand-lockup">
-          <span class="brand-emblem">
-            <img src={href('logo-mark.png')} alt="" width="40" height="24" class="brand-mark" />
-          </span>
-          <span class="brand-copy">
-            <span class="brand-name">SEO News</span>
-            <span class="brand-tagline">Every day in SEO, on one calendar</span>
-          </span>
-        </a>
-        {rolling.slice(0, 1).map((i) => (
-          <a href={updateHref(data.incidentSlugs.get(i.id)!)} class="header-live" title={`Rolling out since ${formatDayShort(londonDay(i.beginAt))}`}>
-            <span class="status-badge-dot animate-pulse motion-reduce:animate-none" aria-hidden="true"></span>
-            <span>{i.title}</span>
-          </a>
-        ))}
-      </div>
-
-      <nav aria-label="SEO News views" class="header-nav segmented-control">
-        <a href={href()} class="segment-btn" aria-current={section === 'today' ? 'page' : undefined}>Today</a>
-        <a href={archiveHref()} class="segment-btn" aria-current={section === 'archive' ? 'page' : undefined}>Archive</a>
+    <header class="site-header">
+      <a href={href()} class="brand">
+        <img src={href('logo-mark.png')} alt="" width="49" height="30" class="brand-mark" />
+        <span class="brand-name">SEO News</span>
+      </a>
+      <nav aria-label="Main" class="site-nav">
+        <a href={href()} class="site-nav-link site-nav-today" aria-current={section === 'today' ? 'page' : undefined}>Today</a>
+        <a href={archiveHref()} class="site-nav-link" aria-current={section === 'archive' ? 'page' : undefined}>Archive</a>
+        <button type="button" class="site-nav-link" data-open-about aria-haspopup="dialog">About</button>
+        <a href="https://mikehiggins.me.uk/" target="_blank" rel="noopener" class="site-nav-link site-nav-credit" title="By Mike Higgins">mikehiggins.me.uk ↗</a>
+        <a href={rssHref()} class="pill">RSS feed</a>
       </nav>
-
-      <div class="header-actions">
-        <span class="header-stats" aria-label={`${data.stories.length} stories across ${data.days.length} days`}>
-          {data.stories.length} stories · {data.days.length} days
-        </span>
-        <div class="header-btn-group">
-          <a href={rssHref()} class="btn" title="Subscribe with RSS" aria-label="RSS feed">
-            <svg class="icon-sm text-teal" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16" /><circle cx="5" cy="19" r="1" /></svg>
-            <span class="btn-text-wide">RSS</span>
-          </a>
-          <button type="button" class="btn" id="btn-about" aria-haspopup="dialog" title="About SEO News" aria-label="About SEO News">
-            <svg class="icon-sm text-teal" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg>
-            <span class="btn-text-wide">About</span>
-          </button>
-          <a href="https://mikehiggins.me.uk/" target="_blank" rel="noopener" class="site-credit" title="By Mike Higgins (mikehiggins.me.uk)" aria-label="mikehiggins.me.uk">
-            <span class="site-credit-text">mikehiggins.me.uk</span>
-            <span aria-hidden="true">↗</span>
-          </a>
-        </div>
-      </div>
     </header>
 
-    <main id="main" class="flex flex-1 flex-col">
+    <main id="main" class="flex-1">
       <slot />
     </main>
 
-    <footer class="status-bar">
-      <span class="status-badge"><span class="status-badge-dot" aria-hidden="true"></span>Updated <time datetime={builtAt}>{formatDayShort(londonDay(builtAt))}, {formatTime(builtAt)}</time> UK · daily at about 05:15 UTC</span>
-      <span>Headlines link to the original publishers · AI summaries from headlines and feed descriptions only</span>
-    </footer>
+    <div class="outro">
+      <section class="follow" aria-labelledby="follow-heading">
+        <h2 id="follow-heading" class="follow-label">Follow along</h2>
+        <div>
+          <p class="follow-text">A new edition every morning, at about 05:15 UTC.</p>
+          <a href={rssHref()} class="pill">Subscribe by RSS</a>
+        </div>
+      </section>
+      <footer class="site-footer">
+        <div>
+          <a href={href()} class="brand"><span class="brand-name">SEO News</span></a>
+          <ul class="footer-links">
+            <li><a href={href()}>Today</a></li>
+            <li><a href={archiveHref()}>Archive</a></li>
+            <li><button type="button" data-open-about aria-haspopup="dialog">About</button></li>
+            <li><a href="https://mikehiggins.me.uk/" target="_blank" rel="noopener">mikehiggins.me.uk <span aria-hidden="true">↗</span></a></li>
+          </ul>
+        </div>
+        <div class="footer-glyph" style={`--glyph:url(${href('logo-mark.png')})`} aria-hidden="true"></div>
+        <div class="footer-legal">
+          <p>Updated <time datetime={builtAt}>{formatDayShort(londonDay(builtAt))}, {formatTime(builtAt)}</time> UK time</p>
+          <p>Headlines link to the original publishers. AI summaries use headlines and feed descriptions only.</p>
+        </div>
+      </footer>
+    </div>
 
     <AboutDialog />
   </body>
@@ -163,7 +153,7 @@ const builtAt = new Date().toISOString();
 <script>
   const about = document.getElementById('about-dialog') as HTMLDialogElement | null;
   const open = () => { if (about && !about.open) about.showModal(); };
-  document.getElementById('btn-about')?.addEventListener('click', open);
+  document.querySelectorAll('[data-open-about]').forEach((b) => b.addEventListener('click', open));
   document.getElementById('btn-close-about')?.addEventListener('click', () => about?.close());
   about?.addEventListener('click', (e) => { if (e.target === about) about.close(); });
   about?.addEventListener('close', () => {

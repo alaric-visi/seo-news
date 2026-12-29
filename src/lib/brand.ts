@@ -10,6 +10,16 @@ export const BRAND = {
   text: '#f4f4f5',
   muted: '#a1a1aa',
   dim: '#8c8c96',
+  /** Site palette (mirrors the CSS variables in src/styles/global.css). */
+  paper: '#f4f5f5',
+  panel: '#eaedec',
+  card: '#ffffff',
+  ink: '#1b1f1e',
+  body: '#474f4d',
+  mute: '#5d6664',
+  teal: '#0b6b60',
+  live: '#f0562b',
+  liveText: '#b23a13',
 } as const;
 
 /** The calendar glyph on its own, in a 512 x 512 box (no background). */

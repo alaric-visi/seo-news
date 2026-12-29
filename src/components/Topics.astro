@@ -1,0 +1,19 @@
+---
+import { activeTags, type NewsData } from '../lib/query';
+import TagChip from './TagChip.astro';
+
+interface Props {
+  data: NewsData;
+  title?: string;
+  /** Tag to leave out (the page you are on). */
+  except?: string;
+}
+const { data, title = 'Topics', except } = Astro.props;
+---
+
+<section class="section section-split" aria-labelledby="topics-heading">
+  <h2 id="topics-heading" class="section-title">{title}</h2>
+  <div class="chips">
+    {activeTags(data).filter((t) => t.id !== except).map((t) => <TagChip tag={t.id} count={data.tagCounts.get(t.id)} />)}
+  </div>
+</section>

@@ -1,6 +1,6 @@
 /**
  * Open Graph images (1200 x 630 PNG), rendered at build time with satori + resvg.
- * Same look as the site: near-black, teal accent, Inter + DM Mono.
+ * Same look as the site: pale ground, ink Funnel Display headline, white cards on a grey panel.
  */
 import { Resvg } from '@resvg/resvg-js';
 import { readFileSync } from 'node:fs';
@@ -27,22 +27,19 @@ let fonts: Parameters<typeof satori>[1]['fonts'] | null = null;
 function loadFonts() {
   fonts ??= [
     { name: 'Inter', data: font('@fontsource/inter', 'inter-latin-400-normal.woff'), weight: 400, style: 'normal' },
-    { name: 'Inter', data: font('@fontsource/inter', 'inter-latin-600-normal.woff'), weight: 600, style: 'normal' },
-    { name: 'Inter', data: font('@fontsource/inter', 'inter-latin-700-normal.woff'), weight: 700, style: 'normal' },
-    { name: 'DM Mono', data: font('@fontsource/dm-mono', 'dm-mono-latin-400-normal.woff'), weight: 400, style: 'normal' },
-    { name: 'DM Mono', data: font('@fontsource/dm-mono', 'dm-mono-latin-500-normal.woff'), weight: 500, style: 'normal' },
+    { name: 'Funnel Display', data: font('@fontsource/funnel-display', 'funnel-display-latin-400-normal.woff'), weight: 400, style: 'normal' },
   ];
   return fonts;
 }
 
 export interface OgContent {
-  /** Small teal line above the title, e.g. the date. */
+  /** Small line above the title, e.g. the date. */
   kicker: string;
   title: string;
   subtitle?: string;
-  /** Pills along the bottom, e.g. "14 stories". */
+  /** Cards along the bottom, e.g. "14 stories". */
   pills?: string[];
-  /** Highlight the first pill (e.g. an active rollout). */
+  /** Mark the first card as live (an active rollout). */
   highlightFirstPill?: boolean;
 }
 
@@ -54,10 +51,10 @@ const h = (type: string, style: Record<string, unknown>, children?: unknown, ext
 
 /** Shrinks the title as it gets longer so it always fits in three lines. */
 function titleSize(title: string): number {
-  if (title.length <= 40) return 68;
-  if (title.length <= 70) return 58;
-  if (title.length <= 100) return 50;
-  return 44;
+  if (title.length <= 40) return 84;
+  if (title.length <= 70) return 70;
+  if (title.length <= 100) return 60;
+  return 52;
 }
 
 function clip(text: string, max: number): string {
@@ -72,57 +69,41 @@ export async function renderOgImage(content: OgContent): Promise<Buffer> {
 
   const tree = h(
     'div',
-    {
-      width: '100%',
-      height: '100%',
-      flexDirection: 'column',
-      justifyContent: 'space-between',
-      padding: '56px 64px',
-      backgroundColor: BRAND.bg,
-      backgroundImage: 'radial-gradient(circle at 50% -10%, rgba(45,212,191,0.16), transparent 60%), radial-gradient(circle at 100% 100%, rgba(99,102,241,0.10), transparent 50%)',
-      border: `1px solid rgba(255,255,255,0.08)`,
-      fontFamily: 'Inter',
-      color: BRAND.text,
-    },
+    { width: '100%', height: '100%', flexDirection: 'column', backgroundColor: BRAND.paper, fontFamily: 'Inter', color: BRAND.ink },
     [
-      // Header: logo, name, domain
-      h('div', { alignItems: 'center', justifyContent: 'space-between' }, [
-        h('div', { alignItems: 'center', gap: 18 }, [
-          h('img', { width: 64, height: 64 }, undefined, { src: loadLogoDataUri(), width: 64, height: 64 }),
-          h('div', { fontSize: 34, fontWeight: 700, letterSpacing: '-0.02em' }, 'SEO News'),
+      h('div', { flexDirection: 'column', justifyContent: 'space-between', flexGrow: 1, padding: '48px 60px 40px' }, [
+        // Header: logo, name, domain
+        h('div', { alignItems: 'center', justifyContent: 'space-between' }, [
+          h('div', { alignItems: 'center', gap: 16 }, [
+            h('img', { width: 56, height: 56 }, undefined, { src: loadLogoDataUri(), width: 56, height: 56 }),
+            h('div', { fontFamily: 'Funnel Display', fontSize: 38, letterSpacing: '-0.035em' }, 'SEO News'),
+          ]),
+          h('div', { fontSize: 22, color: BRAND.mute }, 'seo-news.mikehiggins.me.uk'),
         ]),
-        h('div', { fontFamily: 'DM Mono', fontSize: 22, color: BRAND.dim }, 'seo-news.mikehiggins.me.uk'),
+
+        // Body: kicker, title, subtitle
+        h('div', { flexDirection: 'column', gap: 14 }, [
+          h('div', { fontFamily: 'Funnel Display', fontSize: 27, color: BRAND.teal }, content.kicker),
+          h('div', { fontFamily: 'Funnel Display', fontSize: titleSize(title), lineHeight: 1.06, letterSpacing: '-0.028em' }, title),
+          ...(content.subtitle ? [h('div', { fontSize: 25, lineHeight: 1.4, color: BRAND.body }, clip(content.subtitle, 140))] : []),
+        ]),
       ]),
 
-      // Body: kicker, title, subtitle
-      h('div', { flexDirection: 'column', gap: 18 }, [
-        h('div', { fontFamily: 'DM Mono', fontWeight: 500, fontSize: 24, letterSpacing: '0.08em', textTransform: 'uppercase', color: BRAND.accentText }, content.kicker),
-        h('div', { fontSize: titleSize(title), fontWeight: 700, lineHeight: 1.12, letterSpacing: '-0.025em', color: '#ffffff' }, title),
-        ...(content.subtitle ? [h('div', { fontSize: 26, lineHeight: 1.4, color: BRAND.muted }, clip(content.subtitle, 140))] : []),
-      ]),
-
-      // Footer: pills and attribution
-      h('div', { alignItems: 'center', justifyContent: 'space-between' }, [
+      // Footer: cards on the grey panel, and attribution
+      h('div', { alignItems: 'center', justifyContent: 'space-between', padding: '28px 60px', backgroundColor: BRAND.panel }, [
         h(
           'div',
           { gap: 12 },
-          pills.map((p, i) =>
-            h(
+          pills.map((p, i) => {
+            const live = i === 0 && content.highlightFirstPill;
+            return h(
               'div',
-              {
-                fontFamily: 'DM Mono',
-                fontSize: 21,
-                padding: '6px 16px',
-                borderRadius: 999,
-                border: i === 0 && content.highlightFirstPill ? '1px solid rgba(45,212,191,0.45)' : '1px solid rgba(255,255,255,0.14)',
-                backgroundColor: i === 0 && content.highlightFirstPill ? 'rgba(45,212,191,0.14)' : 'rgba(255,255,255,0.04)',
-                color: i === 0 && content.highlightFirstPill ? BRAND.accentText : BRAND.muted,
-              },
-              p,
-            ),
-          ),
+              { alignItems: 'center', gap: 10, padding: '12px 18px', borderRadius: 6, backgroundColor: BRAND.card, fontFamily: 'Funnel Display', fontSize: 23, color: live ? BRAND.liveText : BRAND.ink },
+              [...(live ? [h('div', { width: 12, height: 12, borderRadius: 6, backgroundColor: BRAND.live })] : []), h('div', {}, p)],
+            );
+          }),
         ),
-        h('div', { fontSize: 22, color: BRAND.dim }, 'by Mike Higgins'),
+        h('div', { fontSize: 22, color: BRAND.mute }, 'by Mike Higgins'),
       ]),
     ],
   );

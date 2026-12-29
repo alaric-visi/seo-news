@@ -1,0 +1,129 @@
+---
+/** One line of a story list: number, headline, source, and a body that opens underneath. */
+import { CATEGORY_LABELS, sourceById } from '../config/sources';
+import { tagById } from '../config/tags';
+import { formatDayShort, formatTime } from '../lib/dates';
+import { dayHref } from '../lib/paths';
+import type { StoryView } from '../lib/query';
+import Chevron from './Chevron.astro';
+import TagChip from './TagChip.astro';
+
+interface Props {
+  story: StoryView;
+  /** Position in a ranked list, from 1. Without it the row leads with the story's time. */
+  index?: number;
+  /** Other stories about the same event on the same day. */
+  others?: StoryView[];
+  /** Stories about the same event on other days. */
+  elsewhere?: StoryView[];
+  daySlugs?: ReadonlyMap<string, string>;
+  open?: boolean;
+}
+
+const { story, index, others = [], elsewhere = [], daySlugs, open = false } = Astro.props;
+const official = story.sourceCategory === 'official';
+const discussionUrl = typeof story.extra.discussionUrl === 'string' ? story.extra.discussionUrl : null;
+const sourceHomepage = sourceById(story.sourceId)?.homepage;
+const keywordList = story.tags.map((id) => tagById(id)?.label ?? id).join(', ');
+const hasBody = Boolean(story.summary || others.length || elsewhere.length || story.tags.length || discussionUrl);
+// By-day lists sit under h3 day headings.
+const Heading = index === undefined ? 'h4' : 'h3';
+const bodyId = `story-${story.id}`;
+const visibleElsewhere = elsewhere.slice(0, 4);
+const extraElsewhere = elsewhere.slice(4);
+---
+
+<li class:list={['story', hasBody && 'has-body', hasBody && open && 'is-open']}>
+  <article class="story-row" itemscope itemtype="https://schema.org/NewsArticle">
+    {index === undefined
+      ? <time datetime={story.publishedAt} itemprop="datePublished" class="story-num">{formatTime(story.publishedAt)}</time>
+      : <span class="story-num" aria-hidden="true">{String(index).padStart(2, '0')}</span>}
+    <Heading class="story-title" itemprop="headline">
+      <a href={story.url} itemprop="url" rel="noopener" target="_blank">{story.title}<span class="sr-only"> (opens on {story.sourceName})</span></a>
+    </Heading>
+    <p class="story-meta">
+      {official ? (
+        <span class="story-official">
+          <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0l2 5.3 5.6.3-4.4 3.6 1.5 5.4L8 11.6 3.3 14.6l1.5-5.4L.4 5.6 6 5.3z" /></svg>{CATEGORY_LABELS.official}
+        </span>
+      ) : (
+        <span class="sr-only">{CATEGORY_LABELS[story.sourceCategory]}: </span>
+      )}
+      <span class="story-source" itemprop="publisher" itemscope itemtype="https://schema.org/Organization">
+        <span itemprop="name">{story.sourceName}</span>
+        {sourceHomepage && <meta itemprop="url" content={sourceHomepage} />}
+      </span>
+      {index !== undefined && <time datetime={story.publishedAt} itemprop="datePublished">{formatTime(story.publishedAt)}</time>}
+      {others.length > 0 && <span>, plus {others.length} {others.length === 1 ? 'outlet' : 'outlets'}</span>}
+    </p>
+
+    {hasBody && (
+      <>
+        <button type="button" class="story-toggle" aria-expanded={open ? 'true' : 'false'} aria-controls={bodyId} aria-label={`Details: ${story.title}`}>
+          <Chevron />
+        </button>
+        <div class="story-body" id={bodyId}>
+          <div class="story-body-inner">
+            <div class="story-body-pad">
+              {story.summary && (
+                <p class="story-summary">
+                  <span itemprop="description">{story.summary}</span>{' '}
+                  <span class="ai-note" title="Written by AI from the headline and feed description">AI summary</span>
+                </p>
+              )}
+
+              {others.length > 0 && (
+                <div class:list={[story.summary && 'story-sub']}>
+                  <p class="story-sub-title">Also covered by</p>
+                  <ul>
+                    {others.map((s) => {
+                      const homepage = sourceById(s.sourceId)?.homepage;
+                      return (
+                        <li itemscope itemtype="https://schema.org/NewsArticle">
+                          <meta itemprop="datePublished" content={s.publishedAt} />
+                          <span itemprop="publisher" itemscope itemtype="https://schema.org/Organization">
+                            <span itemprop="name">{s.sourceName}</span>
+                            {homepage && <meta itemprop="url" content={homepage} />}
+                          </span>:{' '}
+                          <a href={s.url} itemprop="url" rel="noopener" target="_blank"><span itemprop="headline">{s.title}</span></a>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
+              {elsewhere.length > 0 && (
+                <div class="story-elsewhere">
+                  Same story on other days:{' '}
+                  {visibleElsewhere.map((s, i) => (
+                    <>{i > 0 && ', '}<a href={dayHref(s.day, daySlugs)} title={s.title} class="accent-link">{formatDayShort(s.day)} ({s.sourceName})</a></>
+                  ))}
+                  {extraElsewhere.length > 0 && (
+                    <>
+                      {' '}
+                      <details class="more-links">
+                        <summary class="more-toggle accent-link">and {extraElsewhere.length} more</summary>
+                        {extraElsewhere.map((s, i) => (
+                          <>{i > 0 && ', '}<a href={dayHref(s.day, daySlugs)} title={s.title} class="accent-link">{formatDayShort(s.day)} ({s.sourceName})</a></>
+                        ))}
+                      </details>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {(story.tags.length > 0 || discussionUrl) && (
+                <div class="story-foot">
+                  {keywordList && <meta itemprop="keywords" content={keywordList} />}
+                  {story.tags.map((t) => <TagChip tag={t} />)}
+                  {discussionUrl && <a href={discussionUrl} itemprop="discussionUrl" rel="noopener" target="_blank" class="accent-link text-[14px]">Discussion</a>}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </>
+    )}
+  </article>
+</li>

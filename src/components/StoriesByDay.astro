@@ -1,0 +1,22 @@
+---
+/** Stories under day headings, newest day first (topic and Google update pages). */
+import { formatDayLong } from '../lib/dates';
+import { dayHref } from '../lib/paths';
+import type { StoryView } from '../lib/query';
+import StoryRow from './StoryRow.astro';
+
+interface Props {
+  stories: StoryView[];
+  daySlugs: ReadonlyMap<string, string>;
+}
+const { stories, daySlugs } = Astro.props;
+const byDay = new Map<string, StoryView[]>();
+for (const s of stories) byDay.set(s.day, [...(byDay.get(s.day) ?? []), s]);
+---
+
+{[...byDay.entries()].map(([day, list]) => (
+  <section class="day-block" aria-labelledby={`d-${day}`}>
+    <h3 id={`d-${day}`} class="day-title"><a href={dayHref(day, daySlugs)}>{formatDayLong(day)}</a></h3>
+    <ol class="stories">{list.map((s) => <StoryRow story={s} />)}</ol>
+  </section>
+))}

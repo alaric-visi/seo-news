@@ -1,11 +1,12 @@
 ---
 import type { GetStaticPaths } from 'astro';
-import StoryCard from '../../components/StoryCard.astro';
-import TagChip from '../../components/TagChip.astro';
+import Calendar from '../../components/Calendar.astro';
+import ExpandStories from '../../components/ExpandStories.astro';
+import Hero from '../../components/Hero.astro';
+import StoriesByDay from '../../components/StoriesByDay.astro';
+import Topics from '../../components/Topics.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { tagById } from '../../config/tags';
-import { formatDayLong } from '../../lib/dates';
-import { dayHref } from '../../lib/paths';
 import { activeTags, loadNews } from '../../lib/query';
 import { tagPageGraph } from '../../lib/seo';
 
@@ -20,8 +21,9 @@ const { tag } = Astro.params;
 const rule = tagById(tag)!;
 const data = await loadNews();
 const stories = data.stories.filter((s) => s.tags.includes(tag)).slice(0, MAX_STORIES);
-const byDay = new Map<string, typeof stories>();
-for (const s of stories) byDay.set(s.day, [...(byDay.get(s.day) ?? []), s]);
+// This topic's stories per day, for the calendar.
+const counts = new Map<string, number>();
+for (const s of data.stories) if (s.tags.includes(tag)) counts.set(s.day, (counts.get(s.day) ?? 0) + 1);
 const total = data.tagCounts.get(tag) ?? 0;
 
 const title = `${rule.label} News: Latest SEO Updates | Mike Higgins`;
@@ -43,40 +45,29 @@ const schemaNodes = tagPageGraph({
   ogAlt={`SEO News: ${rule.label} news`}
   schemaNodes={schemaNodes}
 >
-  <div class="workspace">
-    <section class="panel" aria-labelledby="tag-heading">
-      <div class="panel-header">
-        <div class="panel-title-wrap">
-          <p class="panel-title">Topic</p>
-          <span class="panel-meta">{total} stories{stories.length < total && `, latest ${stories.length} shown`}</span>
-        </div>
+  <Hero label="Topic" titleId="tag-heading">
+    <Fragment slot="title">{rule.label}</Fragment>
+    <p class="hero-text">{rule.intro}</p>
+    <div class="hero-actions"><a href="#stories" class="pill">Read the stories</a></div>
+    <div slot="stage" class="collage">
+      <div class="float-card collage-main is-solo">
+        <Calendar month={stories[0].day.slice(0, 7)} counts={counts} daySlugs={data.daySlugs} today={data.today} />
       </div>
-      <div class="panel-body">
-        <h1 id="tag-heading" class="text-2xl font-semibold tracking-[-0.02em] text-white sm:text-[28px]">{rule.label}</h1>
-        <p class="mt-2 max-w-3xl text-[13.5px] leading-relaxed text-muted-foreground">{rule.intro}</p>
+      <div class="float-card stat collage-top">
+        <p class="stat-label">All time</p>
+        <p class="stat-value">{total} {total === 1 ? 'story' : 'stories'}</p>
+        <p class="stat-note">on {counts.size} {counts.size === 1 ? 'day' : 'days'}</p>
+      </div>
+    </div>
+  </Hero>
 
-        <div class="mt-6 space-y-7">
-          {[...byDay.entries()].map(([day, list]) => (
-            <section aria-labelledby={`d-${day}`}>
-              <h2 id={`d-${day}`} class="section-label mb-2.5">
-                <a href={dayHref(day, data.daySlugs)} class="hover:text-foreground">{formatDayLong(day)}</a>
-              </h2>
-              <ul class="space-y-3">
-                {list.map((s) => <li class="list-none"><StoryCard story={s} /></li>)}
-              </ul>
-            </section>
-          ))}
-        </div>
-      </div>
-    </section>
+  <section class="section" id="stories" aria-labelledby="stories-heading">
+    <div class="section-head">
+      <h2 id="stories-heading" class="section-title">{stories.length < total ? `Latest ${stories.length} stories` : 'Stories'}</h2>
+      <ExpandStories />
+    </div>
+    <StoriesByDay stories={stories} daySlugs={data.daySlugs} />
+  </section>
 
-    <aside class="panel" aria-labelledby="other-topics-heading">
-      <div class="panel-header">
-        <h2 id="other-topics-heading" class="panel-title">Other topics</h2>
-      </div>
-      <div class="flex flex-wrap gap-1.5 p-4">
-        {activeTags(data).filter((t) => t.id !== tag).map((t) => <TagChip tag={t.id} count={data.tagCounts.get(t.id)} />)}
-      </div>
-    </aside>
-  </div>
+  <Topics data={data} title="Other topics" except={tag} />
 </BaseLayout>

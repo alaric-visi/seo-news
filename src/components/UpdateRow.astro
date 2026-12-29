@@ -1,0 +1,36 @@
+---
+import { daysBetween, formatDayShort, londonDay } from '../lib/dates';
+import { updateHref } from '../lib/paths';
+import { rolloutWindowDays, type NewsData } from '../lib/query';
+import type { GoogleIncident } from '../lib/types';
+
+interface Props {
+  data: NewsData;
+  incident: GoogleIncident;
+  current?: boolean;
+}
+const { data, incident: i, current = false } = Astro.props;
+const start = londonDay(i.beginAt);
+const end = i.endAt ? londonDay(i.endAt) : null;
+const length = daysBetween(start, end ?? data.today) + 1;
+const window = end ? null : rolloutWindowDays(i.updates);
+const isRanking = i.serviceName === 'Ranking';
+---
+
+<li itemscope itemtype="https://schema.org/Event">
+  <meta itemprop="startDate" content={i.beginAt} />
+  {i.endAt && <meta itemprop="endDate" content={i.endAt} />}
+  <span itemprop="organizer" itemscope itemtype="https://schema.org/Organization">
+    <meta itemprop="name" content="Google" />
+    <meta itemprop="url" content="https://status.search.google.com/" />
+  </span>
+  <a href={updateHref(data.incidentSlugs.get(i.id)!)} itemprop="url" class="rule-row" aria-current={current ? 'page' : undefined}>
+    <span class="rule-name" itemprop="name">{i.title}</span>
+    {end ? (
+      <span class="rule-meta">{formatDayShort(start)}{start !== end && ` to ${formatDayShort(end)}`}{i.serviceName && !isRanking && `, ${i.serviceName}`}</span>
+    ) : (
+      <span class="rule-meta rule-meta-live"><span class="live-dot" aria-hidden="true"></span>{isRanking ? 'Rolling out' : 'Ongoing'} since {formatDayShort(start)}</span>
+    )}
+    <span class="rule-meta rule-end">{end ? `${length} ${length === 1 ? 'day' : 'days'}` : `Day ${length}${window ? ` of ${window}` : ''}`}</span>
+  </a>
+</li>

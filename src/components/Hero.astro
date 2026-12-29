@@ -1,0 +1,21 @@
+---
+/** Page opening: words on the left, a full-bleed stage for cards (slot "stage") on the right. */
+interface Props {
+  label: string;
+  titleId: string;
+  /** Headlines used as page titles run long, so they get a smaller size. */
+  long?: boolean;
+}
+const { label, titleId, long = false } = Astro.props;
+---
+
+<section class="hero" aria-labelledby={titleId}>
+  <div class="hero-copy">
+    <p class="hero-label">{label}<slot name="label" /></p>
+    <div class="hero-body">
+      <h1 id={titleId} class:list={['hero-title', long && 'hero-title-long']}><slot name="title" /></h1>
+      <slot />
+    </div>
+  </div>
+  <div class="stage"><slot name="stage" /></div>
+</section>

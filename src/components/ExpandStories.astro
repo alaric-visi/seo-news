@@ -1,0 +1,46 @@
+---
+/** Opens or closes every story on the page, and remembers the choice for next time. */
+---
+
+<button type="button" class="pill pill-line pill-small" id="expand-stories" hidden>Open all summaries</button>
+
+<script>
+  const KEY = 'seo-news:expand';
+  const root = document.documentElement;
+  const stories = [...document.querySelectorAll<HTMLElement>('.story.has-body')];
+  const all = document.getElementById('expand-stories') as HTMLButtonElement | null;
+
+  const setOpen = (story: HTMLElement, open: boolean) => {
+    story.classList.toggle('is-open', open);
+    story.querySelector('.story-toggle')?.setAttribute('aria-expanded', String(open));
+  };
+  const allOpen = () => stories.every((s) => s.classList.contains('is-open'));
+  const label = () => { if (all) all.textContent = allOpen() ? 'Close all summaries' : 'Open all summaries'; };
+
+  // The head script adds .expand-all before first paint; swap it for real state here.
+  if (root.classList.contains('expand-all')) {
+    stories.forEach((s) => setOpen(s, true));
+    root.classList.remove('expand-all');
+  }
+
+  for (const story of stories) {
+    story.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+      const onToggle = target.closest('.story-toggle');
+      if (!onToggle && (target.closest('a, button, summary, .story-body') || getSelection()?.toString())) return;
+      setOpen(story, !story.classList.contains('is-open'));
+      label();
+    });
+  }
+
+  if (all && stories.length > 1) {
+    all.hidden = false;
+    label();
+    all.addEventListener('click', () => {
+      const open = !allOpen();
+      stories.forEach((s) => setOpen(s, open));
+      try { localStorage.setItem(KEY, open ? '1' : '0'); } catch { /* storage blocked: the choice just isn't remembered */ }
+      label();
+    });
+  }
+</script>

@@ -1,12 +1,14 @@
 ---
 import type { GetStaticPaths } from 'astro';
+import ExpandStories from '../../components/ExpandStories.astro';
 import GoogleUpdatesPanel from '../../components/GoogleUpdatesPanel.astro';
-import StoryCard from '../../components/StoryCard.astro';
-import TagChip from '../../components/TagChip.astro';
+import Hero from '../../components/Hero.astro';
+import StoriesByDay from '../../components/StoriesByDay.astro';
+import Topics from '../../components/Topics.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { daysBetween, formatDayLong, formatDayShort, formatTime, londonDay } from '../../lib/dates';
 import { dayHref } from '../../lib/paths';
-import { activeTags, loadNews, rolloutWindowDays, storiesForIncident } from '../../lib/query';
+import { loadNews, rolloutWindowDays, storiesForIncident } from '../../lib/query';
 import { updatePageGraph } from '../../lib/seo';
 import type { GoogleIncident } from '../../lib/types';
 
@@ -22,8 +24,6 @@ const { slug } = Astro.params;
 const { incident } = Astro.props as { incident: GoogleIncident };
 const data = await loadNews();
 const stories = storiesForIncident(data, incident);
-const byDay = new Map<string, typeof stories>();
-for (const s of stories) byDay.set(s.day, [...(byDay.get(s.day) ?? []), s]);
 
 const startDay = londonDay(incident.beginAt);
 const endDay = incident.endAt ? londonDay(incident.endAt) : null;
@@ -35,6 +35,9 @@ const fullName = /^google\b/i.test(incident.title) ? incident.title : `Google ${
 const statusText = isOpen
   ? `${isRanking ? 'Rolling out' : 'Ongoing'} since ${formatDayLong(startDay)} (day ${durationDays}${windowDays ? ` of up to ${windowDays}` : ''})`
   : `Rolled out ${formatDayShort(startDay)}${startDay !== endDay ? ` to ${formatDayShort(endDay!)}` : ''} (${durationDays} ${durationDays === 1 ? 'day' : 'days'})`;
+
+/** Dashboard updates put link targets inline as <https://…>; split them out so they can be real links. */
+const textParts = (text: string) => text.split(/\s*<(https?:\/\/[^>\s]+)>/);
 
 const title = `${fullName}: Rollout Status, Timeline & SEO Coverage | Mike Higgins`;
 const description = `${fullName}: ${statusText}. Official Google Search Status Dashboard updates and ${stories.length} ${stories.length === 1 ? 'article' : 'articles'} of SEO industry coverage.`;
@@ -58,82 +61,60 @@ const schemaNodes = updatePageGraph({
   ogAlt={`${fullName}: ${statusText}`}
   schemaNodes={schemaNodes}
 >
-  <div class="workspace">
-    <section class="panel" aria-labelledby="update-heading">
-      <div class="panel-header">
-        <div class="panel-title-wrap">
-          <p class="panel-title">Google {incident.serviceName ?? 'Search'} update</p>
-          <span class="panel-meta">{isOpen ? (isRanking ? 'Rolling out' : 'Ongoing') : 'Completed'}</span>
-          <span class="panel-meta">{stories.length} {stories.length === 1 ? 'story' : 'stories'}</span>
-        </div>
-        <a href={incident.uri} rel="noopener" target="_blank" class="btn btn-xs">Official status page ↗</a>
-      </div>
-
-      <div class="panel-body">
-        <p class="mono mb-1 text-[12px] text-accent">
-          <time datetime={startDay}>{formatDayLong(startDay)}</time>
-          {endDay && endDay !== startDay && <> to <time datetime={endDay}>{formatDayLong(endDay)}</time></>}
+  <Hero label={`Google ${incident.serviceName ?? 'Search'} update`} titleId="update-heading">
+    <Fragment slot="title">{fullName}</Fragment>
+    <p class="hero-text">{statusText}.</p>
+    <div class="hero-actions">
+      {stories.length > 0 && <a href="#coverage" class="pill">Read the coverage</a>}
+      <a href={incident.uri} rel="noopener" target="_blank" class="pill pill-line">Official status page ↗</a>
+    </div>
+    <div slot="stage" class="collage">
+      <section class="float-card collage-main is-solo" aria-labelledby="status-timeline">
+        <h2 id="status-timeline" class="cal-title">Official timeline</h2>
+        <p class="cal-total">
+          <time datetime={startDay}>{formatDayShort(startDay)}</time> to {endDay ? <time datetime={endDay}>{formatDayShort(endDay)}</time> : 'now'}
         </p>
-        <h1 id="update-heading" class="text-2xl font-semibold tracking-[-0.02em] text-white sm:text-[28px]">{fullName}</h1>
-        <p class="mt-1 text-[13.5px] text-muted-foreground">{statusText}.</p>
-
-        {isOpen && windowDays && (
-          <div class="mt-4 max-w-md">
-            <div class="h-1.5 overflow-hidden rounded-full bg-white/10" role="presentation">
-              <div class="h-full rounded-full bg-primary shadow-[0_0_8px_var(--accent-glow)]" style={`width:${Math.min(100, Math.round((durationDays / windowDays) * 100))}%`}></div>
-            </div>
-          </div>
-        )}
-
-        {incident.updates.length > 0 && (
-          <section aria-labelledby="status-timeline" class="info-card mt-5">
-            <h2 id="status-timeline" class="info-card-title mb-2.5">Official status timeline</h2>
-            <ol class="space-y-3">
-              {incident.updates.map((u) => {
-                const uDay = londonDay(u.when);
-                return (
-                  <li class="text-[13px] leading-relaxed text-[#d4d4d8]">
-                    <p class="mono text-[11px] text-accent">
-                      <a href={dayHref(uDay, data.daySlugs)} class="hover:underline">{formatDayLong(uDay)}</a> · {formatTime(u.when)} UK
-                    </p>
-                    <p class="mt-0.5">{u.text}</p>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-        )}
-
-        <h2 class="section-label mb-3 mt-6">Announcement & industry coverage</h2>
-        {stories.length === 0 ? (
-          <p class="text-[13.5px] text-muted-foreground">No articles matched this incident in the archive yet.</p>
-        ) : (
-          <div class="space-y-7">
-            {[...byDay.entries()].map(([day, list]) => (
-              <section aria-labelledby={`d-${day}`}>
-                <h3 id={`d-${day}`} class="section-label mb-2.5">
-                  <a href={dayHref(day, data.daySlugs)} class="hover:text-foreground">{formatDayLong(day)}</a>
-                </h3>
-                <ul class="space-y-3">
-                  {list.map((s) => <li class="list-none"><StoryCard story={s} /></li>)}
-                </ul>
-              </section>
-            ))}
-          </div>
-        )}
-      </div>
-    </section>
-
-    <aside class="panel" aria-label="All Google updates and topics">
-      <GoogleUpdatesPanel data={data} currentId={incident.id} />
-      <section class="side-section" aria-labelledby="topics-heading">
-        <div class="panel-header">
-          <h2 id="topics-heading" class="panel-title">Topics</h2>
-        </div>
-        <div class="flex flex-wrap gap-1.5 p-4">
-          {activeTags(data).map((t) => <TagChip tag={t.id} count={data.tagCounts.get(t.id)} />)}
-        </div>
+        <ol class="timeline">
+          {incident.updates.map((u) => {
+            const uDay = londonDay(u.when);
+            return (
+              <li>
+                <p class="timeline-when">
+                  {data.byDay.has(uDay) ? <a href={dayHref(uDay, data.daySlugs)} class="accent-link">{formatDayLong(uDay)}</a> : formatDayLong(uDay)}, {formatTime(u.when)}
+                </p>
+                <p class="timeline-text">
+                  {textParts(u.text).map((part, i) =>
+                    i % 2 === 0
+                      ? part
+                      : <>{' '}<a href={part} rel="noopener" target="_blank" class="accent-link">({new URL(part).hostname})</a></>,
+                  )}
+                </p>
+              </li>
+            );
+          })}
+        </ol>
       </section>
-    </aside>
-  </div>
+      <div class="float-card stat collage-top">
+        {isOpen
+          ? <p class="stat-label stat-label-live"><span class="live-dot" aria-hidden="true"></span>{isRanking ? 'Rolling out' : 'Ongoing'}</p>
+          : <p class="stat-label">Completed</p>}
+        <p class="stat-value">{isOpen ? `Day ${durationDays}` : `${durationDays} ${durationDays === 1 ? 'day' : 'days'}`}</p>
+        <p class="stat-note">{stories.length} {stories.length === 1 ? 'story' : 'stories'}{isOpen && windowDays && `, up to ${windowDays} days`}</p>
+        {isOpen && windowDays && <div class="progress" aria-hidden="true"><span style={`width:${Math.min(100, Math.round((durationDays / windowDays) * 100))}%`}></span></div>}
+      </div>
+    </div>
+  </Hero>
+
+  <section class="section" id="coverage" aria-labelledby="coverage-heading">
+    <div class="section-head">
+      <h2 id="coverage-heading" class="section-title">Announcement and industry coverage</h2>
+      <ExpandStories />
+    </div>
+    {stories.length === 0
+      ? <p class="section-note">No articles in the archive match this update yet.</p>
+      : <StoriesByDay stories={stories} daySlugs={data.daySlugs} />}
+  </section>
+
+  <GoogleUpdatesPanel data={data} currentId={incident.id} />
+  <Topics data={data} />
 </BaseLayout>

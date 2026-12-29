@@ -39,19 +39,23 @@ if (data.days.length) {
   ogSlug="archive"
   schemaNodes={schemaNodes}
 >
-  <section class="panel flex-1" aria-labelledby="archive-heading">
-    <div class="panel-header">
-      <div class="panel-title-wrap">
-        <p class="panel-title">Archive</p>
-        <span class="panel-meta">{data.stories.length} stories · {data.days.length} days</span>
-      </div>
+  <section aria-labelledby="archive-heading">
+    <div class="page-intro">
+      <p class="hero-label">Archive</p>
+      <h1 id="archive-heading" class="hero-title">SEO News archive</h1>
+      <p class="hero-text">{data.stories.length.toLocaleString('en-GB')} stories across {data.days.length} days. Pick a day to see its stories.</p>
+      <p class="heat-key mt-6">
+        <span>Fewer stories</span>
+        {[1, 2, 3].map((n) => <i style={`background:var(--heat-${n})`} aria-hidden="true"></i>)}
+        <span>More</span>
+      </p>
     </div>
-    <div class="panel-body">
-      <h1 id="archive-heading" class="text-2xl font-semibold tracking-[-0.02em] text-white sm:text-[28px]">SEO News archive</h1>
-      <p class="mt-1 text-[13px] text-muted-foreground">Pick a day to see its stories. Brighter days had more news.</p>
-      <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {months.map((m) => <Calendar month={m} counts={counts} daySlugs={data.daySlugs} today={data.today} id={`m-${m}`} />)}
-      </div>
+    <div class="months">
+      {months.map((m) => (
+        <div class="float-card month" id={`m-${m}`}>
+          <Calendar month={m} counts={counts} daySlugs={data.daySlugs} today={data.today} />
+        </div>
+      ))}
     </div>
   </section>
 </BaseLayout>

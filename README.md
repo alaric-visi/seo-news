@@ -10,7 +10,25 @@
 
 [Live Calendar](https://seo-news.mikehiggins.me.uk/) · [RSS Feed](https://seo-news.mikehiggins.me.uk/rss.xml) · [Archive](https://seo-news.mikehiggins.me.uk/archive/)
 
+<br />
+
+<a href="https://seo-news.mikehiggins.me.uk/">
+  <img src="media/screenshots/day-hero.png" width="880" alt="SEO News daily edition showing the November 2026 core update headline, interactive month calendar, story count card and live rollout progress" />
+</a>
+
 </div>
+
+---
+
+## Screenshots
+
+| Numbered story list & grouped coverage | Multi-month calendar archive |
+|---|---|
+| ![SEO News numbered story list with official badge, grouped outlet coverage, topic chips and expandable summaries](media/screenshots/stories.png) | ![SEO News archive displaying shaded month calendars by daily story volume](media/screenshots/archive.png) |
+
+| Dedicated Google algorithm update hub |
+|---|
+| ![Google November 2026 core update hub page with official Search Status Dashboard timeline and rollout tracker](media/screenshots/update-hub.png) |
 
 ---
 
@@ -308,7 +326,7 @@ The persistence tier relies on PostgreSQL with strict Row Level Security (RLS) e
 
 ### 6. Static Site Generation (Astro 5 and Tailwind CSS)
 
-The user-facing site is pre-rendered into static HTML, CSS and asset bundles using Astro 5 in directory output format (`build: { format: 'directory' }`).
+The user-facing site is pre-rendered into static HTML, CSS and asset bundles using Astro 5 in directory output format (`build: { format: 'directory' }`). The interface uses a light editorial design system built on `Funnel Display` headings and `Inter` body copy over a pale `#f4f5f5` ground (`#eaedec` panels, `#ffffff` floating cards, `#1b1f1e` ink, `#0b6b60` teal accents and `#f0562b` live rollout indicators), with numbered expandable story rows (`StoryRow.astro`) and an "Open all summaries" toggle (`ExpandStories.astro`).
 
 #### Routing Structure
 
@@ -341,8 +359,9 @@ Social cards (1200 x 630 PNG) are rasterised dynamically during the Astro compil
 
 * **Vector Layout Engine**: `satori` converts virtual JSX-like tree declarations into vector SVG representations.
 * **Rust-Based Rasterisation**: `@resvg/resvg-js` renders the resulting SVG markup into high-density PNG buffers.
-* **Embedded Font Glyphs**: TrueType and WOFF font files for `Inter` (weights 400, 600 and 700) and `DM Mono` (weights 400 and 500) are loaded directly from `@fontsource` packages and embedded into the renderer memory space.
-* **Dynamic Title Fitting**: Headline text dynamically scales its font size (`68px`, `58px`, `50px` or `42px`) based on string length to guarantee clean, unclipped three-line layouts.
+* **Embedded Font Glyphs**: TrueType and WOFF font files for `Funnel Display` and `Inter` (weight 400) are loaded directly from `@fontsource` packages and embedded into the renderer memory space.
+* **Matching Editorial Palette**: Cards mirror the live site's pale ground (`#f4f5f5`), grey footer panel (`#eaedec`), deep ink (`#1b1f1e`), teal (`#0b6b60`) and live orange (`#f0562b`) tokens from `src/lib/brand.ts`.
+* **Dynamic Title Fitting**: Headline text dynamically scales its font size (`84px`, `70px`, `60px` or `52px`) based on string length to guarantee clean, unclipped three-line layouts.
 
 ---
 
@@ -355,8 +374,9 @@ Social cards (1200 x 630 PNG) are rasterised dynamically during the Astro compil
 ├── docs/
 │   └── DEVELOPMENT.md           # Operational setup and environment configuration
 ├── media/
+│   ├── screenshots/             # README screenshots of the live UI views
 │   ├── seo-news-launch.mp4      # Master launch film (1080p60)
-│   ├── seo-news-launch.gif      # Readme visual preview asset
+│   ├── seo-news-launch.gif      # Launch film preview asset
 │   └── launch/                  # Code source for launch film and audio synthesiser
 ├── public/                      # Static favicons, web manifest and brand logo
 ├── scripts/
@@ -367,7 +387,7 @@ Social cards (1200 x 630 PNG) are rasterised dynamically during the Astro compil
 │   ├── config/
 │   │   ├── sources.ts           # Upstream RSS, Atom and JSON source definitions
 │   │   └── tags.ts              # Declarative topic rules and category mappings
-│   ├── components/              # Astro UI components (DayView, Calendar, StoryCard)
+│   ├── components/              # Astro UI components (DayView, Hero, StoryRow, Calendar, RolloutCard, Topics)
 │   ├── layouts/                 # Base HTML document shell and metadata tags
 │   ├── lib/
 │   │   ├── cluster.ts           # Union-Find and Jaccard event clustering logic

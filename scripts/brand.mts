@@ -24,8 +24,8 @@ await writeFile(
       description: 'Every day in SEO, on one calendar.',
       start_url: '/',
       display: 'browser',
-      background_color: BRAND.bg,
-      theme_color: BRAND.bg,
+      background_color: BRAND.paper,
+      theme_color: BRAND.paper,
       icons: [
         { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
         { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
