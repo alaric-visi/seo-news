@@ -37,7 +37,7 @@ const schemaGraph = buildSchemaGraph({
 });
 // Pages are indexable. SEO_NEWS_NOINDEX=true adds noindex everywhere (e.g. a staging deploy).
 // Astro turns "true" in env vars into a boolean, so compare as strings.
-const indexable = String(import.meta.env.SEO_NEWS_NOINDEX) !== 'true';
+const indexable = process.env.SEO_NEWS_NOINDEX !== 'true';
 const gaId = import.meta.env.PUBLIC_GA_ID;
 
 const builtAt = new Date().toISOString();

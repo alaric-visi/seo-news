@@ -1,9 +1,17 @@
 import { appendFileSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { loadEnvFile } from 'node:process';
 import { defineConfig } from 'astro/config';
-import tailwind from '@astrojs/tailwind';
 import * as pagefind from 'pagefind';
+
+// The site build reads its settings from process.env (see src/lib/query.ts), so load .env
+// into it. On Netlify there is no .env; the variables are already set.
+try {
+  loadEnvFile('.env');
+} catch (err) {
+  if (err.code !== 'ENOENT') throw err;
+}
 
 /**
  * Appends 301 redirects to each day's permanent /YYYY-MM-DD-<slug>/ URL, from the bare date
@@ -62,5 +70,12 @@ export default defineConfig({
   site: 'https://seo-news.mikehiggins.me.uk',
   trailingSlash: 'always',
   build: { format: 'directory' },
-  integrations: [tailwind({ applyBaseStyles: false }), dayRedirects(), searchIndex()],
+  // Keep HTML spacing rules. Astro 7's default drops spaces between inline elements on separate lines.
+  compressHTML: true,
+  // Tailwind runs through postcss.config.mjs.
+  integrations: [dayRedirects(), searchIndex()],
+  vite: {
+    // Without a target, Astro 7 strips vendor prefixes that Safari still needs.
+    build: { cssTarget: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'] },
+  },
 });

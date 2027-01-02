@@ -64,12 +64,12 @@ export function loadNews(): Promise<NewsData> {
 }
 
 async function build(): Promise<NewsData> {
-  const env = { ...process.env, ...(import.meta.env as Record<string, string | undefined>) };
+  // Not import.meta.env: Astro writes its values, keys included, into the built code.
+  const { env } = process;
   const store = getStore(env, 'read');
   // On Netlify there is no local store, so a missing key would publish an empty site.
   // Fail the build instead; Netlify keeps serving the previous deploy.
-  // Astro turns "true" in env vars into a boolean, so compare as strings.
-  if (String(env.NETLIFY) === 'true' && store.kind !== 'supabase') {
+  if (env.NETLIFY === 'true' && store.kind !== 'supabase') {
     throw new Error('Netlify build has no Supabase credentials: set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY.');
   }
   const [allStories, summaries, digestList, incidents, docChanges] = await Promise.all([

@@ -38,7 +38,7 @@
 
 SEO News ([https://seo-news.mikehiggins.me.uk/](https://seo-news.mikehiggins.me.uk/)) is an automated daily aggregator and archive for search engine optimisation developments. It monitors official search engine documentation, status dashboards, trade publications, tool vendors and industry analysts. Rather than republishing external copy, the platform acts as an indexed catalogue: it tracks publication timestamps, identifies duplicate coverage across outlets, maps ongoing Google algorithm rollouts and generates concise, fact-checked AI briefings.
 
-The application is engineered as an immutable static site generated with Astro 5 and hosted on Netlify, backed by a managed PostgreSQL instance on Supabase. A scheduled ingestion pipeline runs each morning via GitHub Actions to fetch, normalise, cluster, tag and summarise updates before triggering a fresh production build.
+The application is engineered as an immutable static site generated with Astro 7 and hosted on Netlify, backed by a managed PostgreSQL instance on Supabase. A scheduled ingestion pipeline runs each morning via GitHub Actions to fetch, normalise, cluster, tag and summarise updates before triggering a fresh production build.
 
 ```
 +----------------------------------------------------------------------------------------------------+
@@ -64,7 +64,7 @@ The application is engineered as an immutable static site generated with Astro 5
                v
 +----------------------------------------------------------------------------------------------------+
 |                                    STATIC SITE COMPILATION                                         |
-|                                        (Netlify / Astro 5)                                         |
+|                                        (Netlify / Astro 7)                                         |
 |                                                                                                    |
 |  +-----------------------+     +------------------------+     +---------------------------------+  |
 |  | Supabase Read Client  | --> | Astro Page Generator   | --> | Satori OG Image Engine          |  |
@@ -328,9 +328,9 @@ The persistence tier relies on PostgreSQL with strict Row Level Security (RLS) e
 
 ---
 
-### 6. Static Site Generation (Astro 5 and Tailwind CSS)
+### 6. Static Site Generation (Astro 7 and Tailwind CSS)
 
-The user-facing site is pre-rendered into static HTML, CSS and asset bundles using Astro 5 in directory output format (`build: { format: 'directory' }`). The interface uses a light editorial design system built on `Funnel Display` headings and `Inter` body copy over a pale `#f4f5f5` ground (`#eaedec` panels, `#ffffff` floating cards, `#1b1f1e` ink, `#0b6b60` teal accents and `#f0562b` live rollout indicators), with numbered expandable story rows (`StoryRow.astro`) and an "Open all summaries" toggle (`ExpandStories.astro`).
+The user-facing site is pre-rendered into static HTML, CSS and asset bundles using Astro 7 in directory output format (`build: { format: 'directory' }`). The interface uses a light editorial design system built on `Funnel Display` headings and `Inter` body copy over a pale `#f4f5f5` ground (`#eaedec` panels, `#ffffff` floating cards, `#1b1f1e` ink, `#0b6b60` teal accents and `#f0562b` live rollout indicators), with numbered expandable story rows (`StoryRow.astro`) and an "Open all summaries" toggle (`ExpandStories.astro`).
 
 #### Routing Structure
 
@@ -487,7 +487,7 @@ The application requires specific environment variables depending on whether it 
 
 ### Prerequisites
 
-* Node.js >= 20.3.0
+* Node.js >= 22.23.4
 * npm >= 10.0.0
 
 ### 1. Installation
