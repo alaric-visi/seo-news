@@ -6,6 +6,7 @@ import type { NewsData, StoryGroup, StoryView } from './query';
 import { truncate } from './text';
 import type { GoogleIncident } from './types';
 import { fullUpdateName, rolloutOf } from './updates';
+import { httpUrl } from './url';
 
 export const SITE_URL = 'https://seo-news.mikehiggins.me.uk/';
 const PERSON_ID = `${SITE_URL}#person`;
@@ -29,7 +30,7 @@ function publisherSchema(sourceId: string, sourceName: string) {
 
 /** Schema.org NewsArticle representation of a linked story card. */
 export function storyArticleSchema(story: StoryView, site?: URL) {
-  const discussionUrl = typeof story.extra.discussionUrl === 'string' ? story.extra.discussionUrl : null;
+  const discussionUrl = httpUrl(story.extra.discussionUrl);
   const about = story.tags
     .map((id) => tagById(id))
     .filter((t): t is TagRule => Boolean(t))
@@ -237,6 +238,12 @@ export function archivePageGraph(opts: {
     breadcrumbSchema(breadcrumbs, opts.url),
   ];
 }
+
+/**
+ * JSON for a <script> element. Headlines and summaries come from outside, and JSON.stringify
+ * leaves "</script>" as it is, which would end the element early and run what follows.
+ */
+export const scriptJson = (value: unknown): string => JSON.stringify(value).replace(/</g, '\\u003c');
 
 /** Page nodes for a stand-alone page one level below the home page. */
 export function simplePageGraph(opts: { name: string; description: string; url: string; site?: URL }): Record<string, unknown>[] {

@@ -5,13 +5,19 @@ import { defineConfig } from 'astro/config';
 import tailwind from '@astrojs/tailwind';
 import * as pagefind from 'pagefind';
 
-/** Appends 301 redirects from bare /YYYY-MM-DD/ paths to their descriptive /YYYY-MM-DD-<slug>/ URLs. */
+/**
+ * Appends 301 redirects to each day's permanent /YYYY-MM-DD-<slug>/ URL, from the bare date
+ * and from any address the page had before (listed in /day-redirects.json, then removed).
+ */
 function dayRedirects() {
   return {
     name: 'day-redirects',
     hooks: {
-      'astro:build:done': ({ dir, pages }) => {
-        const lines = [];
+      'astro:build:done': async ({ dir, pages }) => {
+        const file = new URL('day-redirects.json', dir);
+        const former = JSON.parse(await readFile(file, 'utf8'));
+        await rm(file);
+        const lines = former.map(([from, to]) => `${from}  ${to}   301`);
         for (const { pathname } of pages) {
           const clean = pathname.replace(/^\/+|\/+$/g, '');
           const m = /^(\d{4}-\d{2}-\d{2})-(.+)$/.exec(clean);

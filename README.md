@@ -214,7 +214,7 @@ When rendering a grouped event card on the interface:
 
 #### Impact Ranking and Source Balance (`src/lib/impact.ts`)
 
-Keyword rules in `src/config/impact.ts` label every story "Act now", "Watch" or "FYI" at build time. Groups are listed in that order, then by how many outlets covered them. No source fills more than about a quarter of a day's main list: its extra stories fold underneath, along with recaps and seasonal posts. Daily URLs are derived from a separate fixed order, so changing a rule never moves a page.
+Keyword rules in `src/config/impact.ts` label every story "Act now", "Watch" or "FYI" at build time. Groups are listed in that order, then by how many outlets covered them. No source fills more than about a quarter of a day's main list: its extra stories fold underneath, along with recaps and seasonal posts. Daily URLs are fixed by the first published edition (`src/lib/dayUrls.ts`), so neither a rule change nor a late story moves a page.
 
 ---
 
@@ -354,7 +354,7 @@ During execution of `astro build`, Astro invokes `getStaticPaths()` across route
 
 #### Technical SEO, Canonical Redirects and Schema.org Framework (`src/lib/seo.ts`)
 
-* **Descriptive Daily URLs and 301 Redirects**: Each daily edition resolves to `/YYYY-MM-DD-<lead-story-slug>/` with topic-led `<title>` and `<h1>` tags derived from the day's top story groups. A build-time Astro integration in `astro.config.mjs` automatically appends `301!` redirects from every bare `/YYYY-MM-DD` and `/YYYY-MM-DD/` path into `dist/_redirects`.
+* **Descriptive Daily URLs and 301 Redirects**: Each daily edition resolves to `/YYYY-MM-DD-<lead-story-slug>/` with topic-led `<title>` and `<h1>` tags derived from the day's top story groups. A build-time Astro integration in `astro.config.mjs` automatically appends redirects from any address a day used before and `301!` redirects from every bare `/YYYY-MM-DD` and `/YYYY-MM-DD/` path into `dist/_redirects`.
 * **Unified JSON-LD `@graph`**: Every route emits a single connected `@graph` linking `Person`, `WebSite`, `CollectionPage`, `BreadcrumbList`, `ItemList` of `NewsArticle` records (with `publisher`, `datePublished`, `description`, `about` topics and `discussionUrl`) and `Event` nodes on Google algorithm update hubs.
 * **Inline Microdata**: Rendered story cards, grouped coverage links, "So far today" entries and Google update cards carry matching `NewsArticle` and `Event` Schema.org microdata attributes directly in the HTML.
 
@@ -401,6 +401,7 @@ Social cards (1200 x 630 PNG) are rasterised dynamically during the Astro compil
 │   ├── lib/
 │   │   ├── cluster.ts           # Union-Find and Jaccard event clustering logic
 │   │   ├── dates.ts             # Europe/London calendar arithmetic and date formatters
+│   │   ├── dayUrls.ts           # Permanent day page addresses and redirects
 │   │   ├── docs.ts              # Documentation parsing and before/after diffs
 │   │   ├── impact.ts            # Impact ranking and source balancing
 │   │   ├── ingest.ts            # Raw feed item to validated story conversion

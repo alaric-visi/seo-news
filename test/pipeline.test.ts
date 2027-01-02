@@ -3,16 +3,17 @@ import type { SourceConfig } from '../src/config/sources';
 import { clusterStories, eventKey } from '../src/lib/cluster';
 import { addDays, londonDay, parseFeedDate } from '../src/lib/dates';
 import { toStories } from '../src/lib/ingest';
+import { dayAddress } from '../src/lib/dayUrls';
 import { FeedParseError, parseFeed, parseGoogleStatus } from '../src/lib/parse';
 import { tagsFor } from '../src/lib/tagging';
 import { matchShortId, PROMPT_VERSION, ResponseSchema, sanitiseOutput, SUMMARY_MAX_CHARS, SYSTEM_PROMPT } from '../src/lib/llm/prompt';
 import { cleanExcerpt, decodeEntities, plainText, slugify, truncate } from '../src/lib/text';
-import { buildSchemaGraph, dayHeading, dayPageGraph, dayTitle, storyArticleSchema, updatePageGraph } from '../src/lib/seo';
+import { buildSchemaGraph, dayHeading, dayPageGraph, dayTitle, scriptJson, storyArticleSchema, updatePageGraph } from '../src/lib/seo';
 import { docBlocks, docChange, docLinks, docPageUrl, changesForStory, toDocPage, wordDiff } from '../src/lib/docs';
 import { balanceGroups, impactOf, rankGroups } from '../src/lib/impact';
 import type { GoogleIncident, Story } from '../src/lib/types';
 import { dailyRecords, overlapsFor, rankingUpdatesOn, rolloutOf, toCsv, toIcs, updateRecords } from '../src/lib/updates';
-import { canonicalUrl } from '../src/lib/url';
+import { absoluteUrl, canonicalUrl, httpUrl } from '../src/lib/url';
 import { ATOM, RDF, RSS_FEEDBURNER, RSS_SHARED_LINKS, STATUS_JSON } from './fixtures';
 
 const NOW = new Date('2026-11-12T06:00:00Z');
@@ -473,5 +474,63 @@ describe('documentation changes', () => {
     expect(changesForStory({ day: '2026-12-09', extra: { docUrls: [url] } }, [change])).toEqual([change]);
     expect(changesForStory({ day: '2026-11-01', extra: { docUrls: [url] } }, [change])).toEqual([]);
     expect(changesForStory({ day: '2026-12-09', extra: {} }, [change])).toEqual([]);
+  });
+});
+
+describe('untrusted feed content', () => {
+  it('only accepts http(s) links', () => {
+    expect(httpUrl('https://example.com/a')).toBe('https://example.com/a');
+    for (const bad of ['javascript:alert(1)', ' JaVaScRiPt:alert(1)', 'data:text/html,x', 'vbscript:x', '/relative', '', null, 7]) expect(httpUrl(bad)).toBeNull();
+    expect(absoluteUrl('/a', 'https://example.com/feed')).toBe('https://example.com/a');
+    expect(absoluteUrl('java\nscript:alert(1)', 'https://example.com/feed')).toBeNull();
+  });
+
+  it('drops a hostile comments link but keeps the story', () => {
+    const feed = (comments: string) => `<?xml version="1.0"?><rss version="2.0"><channel><item><title>A</title><link>https://example.com/a</link><comments>${comments}</comments></item></channel></rss>`;
+    expect(parseFeed(feed('javascript:alert(1)'), 'https://example.com/feed')).toMatchObject([{ url: 'https://example.com/a', extra: {} }]);
+    expect(parseFeed(feed('https://example.com/talk'), 'https://example.com/feed')[0].extra).toEqual({ discussionUrl: 'https://example.com/talk' });
+  });
+
+  it('writes JSON that cannot close its <script>, and still parses the same', () => {
+    const value = { headline: '</script><script>alert(1)</script><!--' };
+    expect(scriptJson(value)).not.toContain('<');
+    expect(JSON.parse(scriptJson(value))).toEqual(value);
+  });
+});
+
+describe('day page addresses', () => {
+  const story = (id: string, title: string, firstSeenAt: string, publishedAt: string, sourceCategory: Story['sourceCategory'] = 'press'): Story => ({
+    id, title, firstSeenAt, publishedAt, sourceCategory, dedupeKey: id, url: `https://example.com/${id}`, sourceId: id, sourceName: id, day: '', excerpt: null, guid: null, extra: {},
+  });
+
+  it('never moves a day once it is published, whatever arrives later', () => {
+    const first = [story('a', 'Search Console adds a new report', '2027-02-01T05:20:00Z', '2027-02-01T03:00:00Z')];
+    const later = [
+      story('b', 'Google: February 2027 core update', '2027-02-01T13:00:00Z', '2027-02-01T12:00:00Z', 'official'),
+      story('c', 'Google February 2027 core update is rolling out', '2027-02-02T05:20:00Z', '2027-02-01T15:00:00Z'),
+    ];
+    const address = dayAddress('2027-02-01', first);
+    expect(address).toEqual({ slug: '2027-02-01-search-console-adds-report', former: [] });
+    expect(dayAddress('2027-02-01', [...later, ...first]).slug).toBe(address.slug);
+  });
+
+  it('keeps the address older days had on 2 January 2027, and redirects the ones before it', () => {
+    const edition1 = story('a', 'Search Console adds a new report', '2026-12-08T05:20:00Z', '2026-12-08T03:00:00Z');
+    const edition2 = story('b', 'Google: December 2026 spam update', '2026-12-08T13:00:00Z', '2026-12-08T08:29:00Z', 'official');
+    const afterFreeze = story('c', 'Google: a late official post', '2027-01-05T13:00:00Z', '2026-12-08T20:00:00Z', 'official');
+    const { slug, former } = dayAddress('2026-12-08', [edition1, edition2, afterFreeze]);
+    expect(slug).toBe('2026-12-08-google-december-2026-spam-update');
+    expect(former).toContain('2026-12-08-search-console-adds-report');
+    expect(former).not.toContain(slug);
+  });
+
+  // Real published addresses. If this fails, live pages are about to move.
+  it('matches addresses already published', () => {
+    const at = '2026-12-30T12:51:00Z';
+    expect(dayAddress('2026-12-29', [
+      story('a', 'Thank you, 2026! (With extra confetti and rubber chickens!)', at, '2026-12-29T09:00:00Z', 'official'),
+      story('b', '60 of our biggest announcements in 2026', at, '2026-12-29T17:00:00Z', 'official'),
+      story('c', 'Google AI Mode Tests Location Tags On Product Images', at, '2026-12-29T18:00:00Z'),
+    ]).slug).toBe('2026-12-29-60-biggest-announcements-2026');
   });
 });

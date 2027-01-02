@@ -18,12 +18,13 @@ Netlify build
 - **Tags** are keyword rules in [`src/config/tags.ts`](../src/config/tags.ts). They are applied at build time, so editing a rule re-tags the whole archive.
 - **Impact** rules are in [`src/config/impact.ts`](../src/config/impact.ts): first match wins, and each story is "Act now", "Watch" or "FYI". Like tags, they apply at build time to the whole archive.
 - **Ranking and balance** ([`src/lib/impact.ts`](../src/lib/impact.ts)): groups are listed by impact, then by how many outlets covered them. A source gets about a quarter of a day's list (at least 3 stories); the rest, with recaps and seasonal posts, folds underneath. "Act now" and multi-outlet stories never fold.
-- **Day URLs ignore the ranking.** Slugs come from `urlGroupsForDay()`, which keeps the original order, so editing an impact rule can't move a page.
+- **Day URLs are permanent** ([`src/lib/dayUrls.ts`](../src/lib/dayUrls.ts)). A day keeps the address it was first published with: the slug is worked out only from the stories in that first edition (by `first_seen_at`), so later stories and impact rules can't move it. Days published before 2 January 2027 keep the address they had then, and addresses they used earlier redirect with a 301. Changing `slugify()` or the clustering rules can still move pages, and the tests should catch that.
 - **Google update dates** ([`src/lib/updates.ts`](../src/lib/updates.ts)): Google announces some updates before releasing them, and the dashboard's "begin" is then the announcement. `rolloutOf()` reads the real start from the "Released…" entry. Overlaps, exports and the "rolling out" label all use it.
 - **Documentation changes** ([`src/lib/docs.ts`](../src/lib/docs.ts), [`scripts/docs.ts`](../scripts/docs.ts)): the script reads each Search documentation page as Markdown, compares it with the stored text and saves the passages that changed. The first run only stores a baseline. Google's text is CC BY 4.0, so keep the credit on `/docs-changes/`.
 - **Search**: `/search-records.json` is rendered at build time, turned into a Pagefind index by the `searchIndex()` step in `astro.config.mjs`, then deleted. There is no index under `npm run dev`; use `npm run build` and `npm run preview`.
 - **Grouping** ([`src/lib/cluster.ts`](../src/lib/cluster.ts)) joins stories about the same named Google update ("November 2026 core update") and near-identical headlines from different outlets within 48 hours.
 - **Days** are London days, worked out when a story is first saved.
+- **Feed text is untrusted.** Links must pass `httpUrl()`, which only allows http and https, and JSON inside a `<script>` must go through `scriptJson()`.
 - A failing or malformed feed is logged (and shown as a warning in the Action) and the rest carry on. The run only fails if every source fails.
 - If Supabase is unreachable during a Netlify build, the build fails and Netlify keeps serving the previous deploy.
 

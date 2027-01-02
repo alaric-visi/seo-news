@@ -5,7 +5,7 @@ import '../styles/global.css';
 import AboutDialog from '../components/AboutDialog.astro';
 import { formatDayShort, formatTime, londonDay } from '../lib/dates';
 import { archiveHref, docsHref, href, rssHref, searchHref, updatesHref } from '../lib/paths';
-import { buildSchemaGraph } from '../lib/seo';
+import { buildSchemaGraph, scriptJson } from '../lib/seo';
 
 interface Props {
   title: string;
@@ -97,7 +97,7 @@ const builtAt = new Date().toISOString();
       document.documentElement.classList.add('js');
       try { if (localStorage.getItem('seo-news:expand') === '1') document.documentElement.classList.add('expand-all'); } catch (e) {}
     </script>
-    <script type="application/ld+json" set:html={JSON.stringify(schemaGraph)} />
+    <script type="application/ld+json" set:html={scriptJson(schemaGraph)} />
   </head>
   <body class="flex min-h-screen flex-col">
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-ink focus:px-5 focus:py-3 focus:text-white">Skip to content</a>

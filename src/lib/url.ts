@@ -29,11 +29,22 @@ export function canonicalUrl(raw: string): string | null {
   return u.toString();
 }
 
-/** Resolves a possibly relative link against a base; null if invalid. */
+/** The URL if it is an http(s) link; null for anything else, such as `javascript:`. */
+export function httpUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  try {
+    const u = new URL(raw.trim());
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Resolves a possibly relative link against a base; null if invalid or not http(s). */
 export function absoluteUrl(raw: string | undefined, base: string): string | null {
   if (!raw) return null;
   try {
-    return new URL(raw.trim(), base).toString();
+    return httpUrl(new URL(raw.trim(), base).toString());
   } catch {
     return null;
   }

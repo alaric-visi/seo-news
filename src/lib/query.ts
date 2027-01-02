@@ -2,12 +2,14 @@ import { TAG_RULES } from '../config/tags';
 import { clusterStories, eventKey } from './cluster';
 import { MIN_EDITION_STORIES } from './constants';
 import { londonDay, todayInLondon } from './dates';
+import { dayAddress } from './dayUrls';
 import { changesForStory } from './docs';
 import { balanceGroups, impactOf, rankGroups, type Impact } from './impact';
 import { getStore } from './store';
 import { tagsFor } from './tagging';
 import { slugify } from './text';
 import { rolloutOf } from './updates';
+import { httpUrl } from './url';
 import type { DayDigest, DocChange, GoogleIncident, Story } from './types';
 
 /** A story with everything the pages need worked out. */
@@ -35,8 +37,8 @@ export interface NewsData {
   days: string[];
   /** YYYY-MM-DD -> YYYY-MM-DD-<lead-story-slug> */
   daySlugs: Map<string, string>;
-  /** YYYY-MM-DD-<lead-story-slug> (or bare YYYY-MM-DD) -> YYYY-MM-DD */
-  dayBySlug: Map<string, string>;
+  /** An address a day page used to have -> YYYY-MM-DD */
+  formerDaySlugs: Map<string, string>;
   clusters: Map<string, StoryView[]>;
   digests: Map<string, DayDigest>;
   incidents: GoogleIncident[];
@@ -51,7 +53,6 @@ export interface NewsData {
   today: string;
 }
 
-const isOfficial = (s: Story) => s.sourceCategory === 'official';
 const newestFirst = (a: Story, b: Story) => b.publishedAt.localeCompare(a.publishedAt);
 
 let cached: Promise<NewsData> | null = null;
@@ -71,13 +72,16 @@ async function build(): Promise<NewsData> {
   if (String(env.NETLIFY) === 'true' && store.kind !== 'supabase') {
     throw new Error('Netlify build has no Supabase credentials: set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY.');
   }
-  const [rawStories, summaries, digestList, incidents, docChanges] = await Promise.all([
+  const [allStories, summaries, digestList, incidents, docChanges] = await Promise.all([
     store.listStories(),
     store.listSummaries(),
     store.listDigests(),
     store.listIncidents(),
     store.listDocChanges(),
   ]);
+
+  // The fetch script only saves http(s) links; this covers rows that got in any other way.
+  const rawStories = allStories.filter((s) => httpUrl(s.url));
 
   const summaryById = new Map(summaries.map((s) => [s.storyId, s.summary]));
   const clusterOf = clusterStories(rawStories);
@@ -115,13 +119,13 @@ async function build(): Promise<NewsData> {
   }
 
   const daySlugs = new Map<string, string>();
-  const dayBySlug = new Map<string, string>();
+  const formerDaySlugs = new Map<string, string>();
   const data: NewsData = {
     stories,
     byDay,
     days,
     daySlugs,
-    dayBySlug,
+    formerDaySlugs,
     clusters,
     digests: new Map(digestList.map((d) => [d.day, d])),
     incidents: sortedIncidents,
@@ -133,12 +137,9 @@ async function build(): Promise<NewsData> {
   };
 
   for (const d of days) {
-    const top = urlGroupsForDay(data, d)[0];
-    const tail = top ? slugify(top.lead.title, 7, 56) : '';
-    const slug = tail ? `${d}-${tail}` : d;
+    const { slug, former } = dayAddress(d, byDay.get(d)!);
     daySlugs.set(d, slug);
-    dayBySlug.set(slug, d);
-    dayBySlug.set(d, d);
+    for (const f of former) formerDaySlugs.set(f, d);
   }
 
   return data;
@@ -170,20 +171,6 @@ export function groupsForDay(data: Pick<NewsData, 'byDay' | 'clusters'>, day: st
 /** The same list, split so that one prolific source can't fill it: see balanceGroups(). */
 export const balancedGroupsForDay = (data: Pick<NewsData, 'byDay' | 'clusters'>, day: string) =>
   balanceGroups(groupsForDay(data, day));
-
-/**
- * The order day URLs are built from: official first, then most covered, then latest.
- * Kept apart from the ranking readers see, because changing it would change the address
- * of every day page already published. Tune src/config/impact.ts, not this.
- */
-function urlGroupsForDay(data: Pick<NewsData, 'byDay' | 'clusters'>, day: string): StoryGroup[] {
-  return groupDay(data, day, (a, b) => Number(isOfficial(b)) - Number(isOfficial(a)) || a.publishedAt.localeCompare(b.publishedAt))
-    .sort((a, b) =>
-      Number(isOfficial(b.lead)) - Number(isOfficial(a.lead)) ||
-      b.others.length - a.others.length ||
-      b.lead.publishedAt.localeCompare(a.lead.publishedAt),
-    );
-}
 
 /**
  * What the home page shows. The daily build runs early in the morning, so today

@@ -4,6 +4,7 @@ import { CATEGORY_LABELS, sourceById } from '../config/sources';
 import { tagById } from '../config/tags';
 import { formatDayShort, formatTime } from '../lib/dates';
 import { dayHref, docsHref } from '../lib/paths';
+import { httpUrl } from '../lib/url';
 import type { StoryView } from '../lib/query';
 import Chevron from './Chevron.astro';
 import DocDiff from './DocDiff.astro';
@@ -24,7 +25,7 @@ interface Props {
 
 const { story, index, others = [], elsewhere = [], daySlugs, open = false } = Astro.props;
 const official = story.sourceCategory === 'official';
-const discussionUrl = typeof story.extra.discussionUrl === 'string' ? story.extra.discussionUrl : null;
+const discussionUrl = httpUrl(story.extra.discussionUrl);
 const sourceHomepage = sourceById(story.sourceId)?.homepage;
 const keywordList = story.tags.map((id) => tagById(id)?.label ?? id).join(', ');
 /** Passages shown in the list; the documentation page has the rest. */
