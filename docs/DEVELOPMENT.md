@@ -7,14 +7,21 @@ Technical notes for running and changing SEO News. The [README](../README.md) de
 ```
 GitHub Action (05:15 UTC daily)
   1. npm run news:fetch       feeds -> Supabase (new stories, Google incidents, run log)
-  2. npm run news:summarise   DeepSeek paragraph summaries + a daily intro -> Supabase
-  3. POST Netlify build hook
+  2. npm run news:docs        Google's documentation text -> wording changes -> Supabase
+  3. npm run news:summarise   DeepSeek paragraph summaries + a daily intro -> Supabase
+  4. POST Netlify build hook
 Netlify build
   Astro reads Supabase (read-only key) and renders static pages
 ```
 
 - **Sources** live in [`src/config/sources.ts`](../src/config/sources.ts). Add, remove or set `enabled: false`.
 - **Tags** are keyword rules in [`src/config/tags.ts`](../src/config/tags.ts). They are applied at build time, so editing a rule re-tags the whole archive.
+- **Impact** rules are in [`src/config/impact.ts`](../src/config/impact.ts): first match wins, and each story is "Act now", "Watch" or "FYI". Like tags, they apply at build time to the whole archive.
+- **Ranking and balance** ([`src/lib/impact.ts`](../src/lib/impact.ts)): groups are listed by impact, then by how many outlets covered them. A source gets about a quarter of a day's list (at least 3 stories); the rest, with recaps and seasonal posts, folds underneath. "Act now" and multi-outlet stories never fold.
+- **Day URLs ignore the ranking.** Slugs come from `urlGroupsForDay()`, which keeps the original order, so editing an impact rule can't move a page.
+- **Google update dates** ([`src/lib/updates.ts`](../src/lib/updates.ts)): Google announces some updates before releasing them, and the dashboard's "begin" is then the announcement. `rolloutOf()` reads the real start from the "Released…" entry. Overlaps, exports and the "rolling out" label all use it.
+- **Documentation changes** ([`src/lib/docs.ts`](../src/lib/docs.ts), [`scripts/docs.ts`](../scripts/docs.ts)): the script reads each Search documentation page as Markdown, compares it with the stored text and saves the passages that changed. The first run only stores a baseline. Google's text is CC BY 4.0, so keep the credit on `/docs-changes/`.
+- **Search**: `/search-records.json` is rendered at build time, turned into a Pagefind index by the `searchIndex()` step in `astro.config.mjs`, then deleted. There is no index under `npm run dev`; use `npm run build` and `npm run preview`.
 - **Grouping** ([`src/lib/cluster.ts`](../src/lib/cluster.ts)) joins stories about the same named Google update ("November 2026 core update") and near-identical headlines from different outlets within 48 hours.
 - **Days** are London days, worked out when a story is first saved.
 - A failing or malformed feed is logged (and shown as a warning in the Action) and the rest carry on. The run only fails if every source fails.
@@ -29,6 +36,13 @@ On https://seo-news.mikehiggins.me.uk:
 | `/` | Latest full day, "so far today", Google updates panel, calendar |
 | `/2026-11-10-google-november-2026-core-update/` | One day (`/2026-11-10/` 301 redirects here): AI intro, stories grouped by event, previous/next day |
 | `/updates/november-2026-core-update/` | One page per Google Search Status Dashboard incident, with rollout timeline and matched coverage |
+| `/updates/` | Every Google update, overlapping rollouts, and the exports below |
+| `/updates/google-updates.csv` | One row per update. Dates are US Pacific, like Search Console |
+| `/updates/google-updates-daily.csv` | One row per day, to join to Search Console or GA4 data |
+| `/updates/google-updates.ics` | Calendar feed |
+| `/updates/google-updates.json` | The same records as the first CSV. Add fields, don't rename them |
+| `/docs-changes/` | Wording changes in Google's Search documentation, before and after |
+| `/search/` | Search with topic, source type, source, impact and date filters, kept in the URL |
 | `/archive/` | Month calendars |
 | `/tag/core-update/` | One page per tag that has stories |
 | `/rss.xml` | Our feed (latest 50 stories, linking to the originals) |
@@ -44,6 +58,7 @@ cp .env.example .env          # set NEWS_STORE=local to work without Supabase
 npm run news:fetch            # fetch every feed into the store
 npm run news:fetch -- --dry-run          # fetch and parse only, write nothing
 npm run news:fetch -- --source=moz       # one source
+npm run news:docs -- --dry-run           # compare Google's documentation, write nothing
 npm run news:summarise -- --dry-run      # show the DeepSeek requests without sending
 npm run dev                   # http://localhost:4321/
 npm test
@@ -56,7 +71,8 @@ With `NEWS_STORE=local` everything is stored in `.data/local-store.json` (git-ig
 ### 1. Supabase (project `seo-news`)
 
 Run [`supabase/migrations/20261112000000_init.sql`](../supabase/migrations/20261112000000_init.sql) once in the
-SQL editor. Row-level security lets the publishable key read the public tables; only
+SQL editor, then [`20270102000000_doc_changes.sql`](../supabase/migrations/20270102000000_doc_changes.sql)
+for documentation changes. Without the second file the site still builds; `/docs-changes/` stays empty. Row-level security lets the publishable key read the public tables; only
 the secret key can write.
 
 ### 2. GitHub repository secrets
@@ -98,7 +114,7 @@ Pass `--upgrade` to regenerate summaries written by older prompt versions. The p
 (in [`src/lib/llm/prompt.ts`](../src/lib/llm/prompt.ts)) enforces British English,
 no Oxford commas, no em dashes and allows only facts in the headline and excerpt.
 Every summary is labelled "AI summary" on the page and stored with its model and
-prompt version (`v3`). At current prices this costs well under $1 a month.
+prompt version (`v4`). At current prices this costs well under $1 a month.
 
 ## Later
 

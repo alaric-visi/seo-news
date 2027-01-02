@@ -21,7 +21,7 @@ const stories = data.byDay.get(day)!;
 const groups = groupsForDay(data, day);
 const title = dayTitle(day, groups);
 const heading = dayHeading(day, groups);
-const description = dayDescription(day, stories);
+const description = dayDescription(day, stories, groups[0]?.lead);
 const pageUrl = new URL(Astro.url.pathname, Astro.site).toString();
 const schemaNodes = dayPageGraph({
   name: `${heading} (${formatDayLong(day)})`,

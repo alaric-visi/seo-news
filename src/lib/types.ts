@@ -3,6 +3,10 @@ import { z } from 'zod';
 export const SOURCE_CATEGORIES = ['official', 'press', 'vendor', 'community'] as const;
 export type SourceCategory = (typeof SOURCE_CATEGORIES)[number];
 
+/** How much a story is likely to matter to someone doing SEO work. Rules: src/config/impact.ts. */
+export const IMPACT_LEVELS = ['act', 'watch', 'fyi'] as const;
+export type ImpactLevel = (typeof IMPACT_LEVELS)[number];
+
 /** A story as written by the fetch script (before the database assigns an id). */
 export const NewStorySchema = z.object({
   dedupeKey: z.string().min(1),
@@ -58,6 +62,31 @@ export interface GoogleIncident {
   uri: string;
   updates: GoogleIncidentUpdate[];
   modifiedAt: string | null;
+}
+
+/** The latest text of one page of Google's Search documentation, kept to compare against. */
+export interface DocPage {
+  url: string;
+  title: string;
+  content: string;
+  hash: string;
+  updatedAt: string;
+}
+
+/** One passage that changed. `before` is null for new text, `after` for removed text. */
+export interface DocHunk {
+  section: string | null;
+  before: string | null;
+  after: string | null;
+}
+
+export interface DocChange {
+  id: string;
+  url: string;
+  title: string;
+  detectedAt: string;
+  day: string;
+  hunks: DocHunk[];
 }
 
 export interface SourceResult {

@@ -23,6 +23,15 @@
     root.classList.remove('expand-all');
   }
 
+  // A link to one story (from search): unfold it, wherever it sits.
+  const linked = location.hash.startsWith('#s-') ? document.getElementById(location.hash.slice(1)) : null;
+  if (linked) {
+    linked.closest('details')?.setAttribute('open', '');
+    const story = linked.closest<HTMLElement>('.story.has-body');
+    if (story) setOpen(story, true);
+    linked.scrollIntoView({ behavior: 'instant' });
+  }
+
   for (const story of stories) {
     story.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;

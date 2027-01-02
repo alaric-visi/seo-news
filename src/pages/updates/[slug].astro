@@ -2,6 +2,7 @@
 import type { GetStaticPaths } from 'astro';
 import ExpandStories from '../../components/ExpandStories.astro';
 import GoogleUpdatesPanel from '../../components/GoogleUpdatesPanel.astro';
+import OverlapNote from '../../components/OverlapNote.astro';
 import Hero from '../../components/Hero.astro';
 import StoriesByDay from '../../components/StoriesByDay.astro';
 import Topics from '../../components/Topics.astro';
@@ -10,6 +11,7 @@ import { daysBetween, formatDayLong, formatDayShort, formatTime, londonDay } fro
 import { dayHref } from '../../lib/paths';
 import { loadNews, rolloutWindowDays, storiesForIncident } from '../../lib/query';
 import { updatePageGraph } from '../../lib/seo';
+import { fullUpdateName, rolloutOf } from '../../lib/updates';
 import type { GoogleIncident } from '../../lib/types';
 
 export const getStaticPaths = (async () => {
@@ -25,14 +27,19 @@ const { incident } = Astro.props as { incident: GoogleIncident };
 const data = await loadNews();
 const stories = storiesForIncident(data, incident);
 
-const startDay = londonDay(incident.beginAt);
+const rollout = rolloutOf(incident);
+const announcedOnly = rollout.phase === 'announced';
+const announcedDay = rollout.announcedAt ? londonDay(rollout.announcedAt) : null;
+const startDay = londonDay(rollout.startAt ?? incident.beginAt);
 const endDay = incident.endAt ? londonDay(incident.endAt) : null;
-const isOpen = !endDay;
+const isOpen = rollout.phase === 'active';
 const isRanking = incident.serviceName === 'Ranking';
 const durationDays = daysBetween(startDay, endDay ?? data.today) + 1;
 const windowDays = rolloutWindowDays(incident.updates);
-const fullName = /^google\b/i.test(incident.title) ? incident.title : `Google ${incident.title}`;
-const statusText = isOpen
+const fullName = fullUpdateName(incident);
+const statusText = announcedOnly
+  ? `Announced ${formatDayLong(startDay)}, not rolling out yet`
+  : isOpen
   ? `${isRanking ? 'Rolling out' : 'Ongoing'} since ${formatDayLong(startDay)} (day ${durationDays}${windowDays ? ` of up to ${windowDays}` : ''})`
   : `Rolled out ${formatDayShort(startDay)}${startDay !== endDay ? ` to ${formatDayShort(endDay!)}` : ''} (${durationDays} ${durationDays === 1 ? 'day' : 'days'})`;
 
@@ -63,16 +70,17 @@ const schemaNodes = updatePageGraph({
 >
   <Hero label={`Google ${incident.serviceName ?? 'Search'} update`} titleId="update-heading">
     <Fragment slot="title">{fullName}</Fragment>
-    <p class="hero-text">{statusText}.</p>
+    <p class="hero-text">{statusText}.{announcedDay && !announcedOnly && ` Google announced it on ${formatDayShort(announcedDay)}.`}</p>
     <div class="hero-actions">
       {stories.length > 0 && <a href="#coverage" class="pill">Read the coverage</a>}
       <a href={incident.uri} rel="noopener" target="_blank" class="pill pill-line">Official status page ↗</a>
     </div>
+    <OverlapNote data={data} incident={incident} />
     <div slot="stage" class="collage">
       <section class="float-card collage-main is-solo" aria-labelledby="status-timeline">
         <h2 id="status-timeline" class="cal-title">Official timeline</h2>
         <p class="cal-total">
-          <time datetime={startDay}>{formatDayShort(startDay)}</time> to {endDay ? <time datetime={endDay}>{formatDayShort(endDay)}</time> : 'now'}
+          <time datetime={announcedDay ?? startDay}>{formatDayShort(announcedDay ?? startDay)}</time> to {endDay ? <time datetime={endDay}>{formatDayShort(endDay)}</time> : 'now'}
         </p>
         <ol class="timeline">
           {incident.updates.map((u) => {
@@ -97,8 +105,8 @@ const schemaNodes = updatePageGraph({
       <div class="float-card stat collage-top">
         {isOpen
           ? <p class="stat-label stat-label-live"><span class="live-dot" aria-hidden="true"></span>{isRanking ? 'Rolling out' : 'Ongoing'}</p>
-          : <p class="stat-label">Completed</p>}
-        <p class="stat-value">{isOpen ? `Day ${durationDays}` : `${durationDays} ${durationDays === 1 ? 'day' : 'days'}`}</p>
+          : <p class="stat-label">{announcedOnly ? 'Announced' : 'Completed'}</p>}
+        <p class="stat-value">{announcedOnly ? 'Not started' : isOpen ? `Day ${durationDays}` : `${durationDays} ${durationDays === 1 ? 'day' : 'days'}`}</p>
         <p class="stat-note">{stories.length} {stories.length === 1 ? 'story' : 'stories'}{isOpen && windowDays && `, up to ${windowDays} days`}</p>
         {isOpen && windowDays && <div class="progress" aria-hidden="true"><span style={`width:${Math.min(100, Math.round((durationDays / windowDays) * 100))}%`}></span></div>}
       </div>

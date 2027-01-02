@@ -8,7 +8,10 @@ import { tagsFor } from '../src/lib/tagging';
 import { matchShortId, PROMPT_VERSION, ResponseSchema, sanitiseOutput, SUMMARY_MAX_CHARS, SYSTEM_PROMPT } from '../src/lib/llm/prompt';
 import { cleanExcerpt, decodeEntities, plainText, slugify, truncate } from '../src/lib/text';
 import { buildSchemaGraph, dayHeading, dayPageGraph, dayTitle, storyArticleSchema, updatePageGraph } from '../src/lib/seo';
-import type { Story } from '../src/lib/types';
+import { docBlocks, docChange, docLinks, docPageUrl, changesForStory, toDocPage, wordDiff } from '../src/lib/docs';
+import { balanceGroups, impactOf, rankGroups } from '../src/lib/impact';
+import type { GoogleIncident, Story } from '../src/lib/types';
+import { dailyRecords, overlapsFor, rankingUpdatesOn, rolloutOf, toCsv, toIcs, updateRecords } from '../src/lib/updates';
 import { canonicalUrl } from '../src/lib/url';
 import { ATOM, RDF, RSS_FEEDBURNER, RSS_SHARED_LINKS, STATUS_JSON } from './fixtures';
 
@@ -145,8 +148,8 @@ describe('text and URLs', () => {
     expect(dayTitle('2026-11-10', [{ lead, others: [], elsewhere: [] }, { lead: second, others: [], elsewhere: [] }]))
       .toBe('Google: November 2026 core update & Bing Webmaster Tools update: SEO News (10 Nov 2026) | Mike Higgins');
   });
-  it('sanitises AI summary output and enforces v3 paragraph prompt settings', () => {
-    expect(PROMPT_VERSION).toBe('v3');
+  it('sanitises AI summary output and enforces v4 paragraph prompt settings', () => {
+    expect(PROMPT_VERSION).toBe('v4');
     expect(SUMMARY_MAX_CHARS).toBeGreaterThanOrEqual(500);
     expect(SYSTEM_PROMPT).toContain('British English');
     expect(SYSTEM_PROMPT).toContain('Never use the em dash');
@@ -237,6 +240,8 @@ describe('schema.org framework', () => {
       tags: ['google', 'core-update'],
       summary: 'Google started rolling out the November 2026 core update. The rollout may take up to two weeks.',
       clusterId: 'event:2026-11:core update',
+      impact: { level: 'act' as const, reason: 'Google Search Status Dashboard', score: 230, noise: false },
+      docChanges: [],
     };
 
     const article = storyArticleSchema(storyView);
@@ -300,5 +305,173 @@ describe('schema.org framework', () => {
       stories: [storyView],
     });
     expect(updateNodes.map((n: any) => n['@type'])).toEqual(['CollectionPage', 'Event', 'BreadcrumbList']);
+  });
+});
+
+describe('impact ranking', () => {
+  const impact = (sourceId: string, title: string, sourceCategory: Story['sourceCategory'] = 'press', excerpt: string | null = null) =>
+    impactOf({ sourceId, title, sourceCategory, excerpt });
+
+  it('labels updates and policy changes "act", search changes "watch" and the rest "fyi"', () => {
+    expect(impact('google-search-status', 'Google: January 2027 core update', 'official').level).toBe('act');
+    expect(impact('semrush', 'Google completes December 2026 spam update', 'vendor').level).toBe('act');
+    expect(impact('google-search-docs', 'Added an FAQ to the back button hijacking spam policy', 'official').level).toBe('act');
+    expect(impact('search-engine-journal', 'Google Adds Home Service Booking & Quote Links To AI Mode').level).toBe('watch');
+    expect(impact('search-engine-roundtable', 'Reports Of Spike In Google Business Profile Suspensions Over Christmas').level).toBe('watch');
+    expect(impact('marie-haynes', 'Observations from the November 2026 Core Update', 'community').level).toBe('watch');
+    expect(impact('google-keyword-search', 'Try the new Google Finance app on iOS for real-time market data', 'official').level).toBe('fyi');
+    expect(impact('search-engine-journal', 'Google Ads Expands Account Pauses For Missing Certification').level).toBe('fyi');
+  });
+
+  it('marks recaps, doodles and seasonal posts as noise, but never the status dashboard', () => {
+    for (const t of ['Daily Search Forum Recap: December 28, 2026', "Google New Year's Day 2027 Doodle", '6 ways to stick to your 2027 resolutions with Search']) {
+      expect(impact('google-keyword-search', t, 'official')).toMatchObject({ level: 'fyi', noise: true });
+    }
+    expect(impact('google-search-status', 'Google: Christmas core update', 'official').noise).toBe(false);
+  });
+
+  const group = (id: string, sourceId: string, title: string, covered = 0) => ({
+    lead: { id, sourceId, publishedAt: '2026-12-28T10:00:00Z', impact: impact(sourceId, title) },
+    others: Array.from({ length: covered }, (_, i) => ({ id: `${id}-${i}`, sourceId: `outlet-${i}`, publishedAt: '2026-12-28T10:00:00Z', impact: impact('x', 'x') })),
+  });
+
+  it('never ranks a lower level above a higher one, and puts noise last', () => {
+    const ids = rankGroups([
+      group('noise', 'a', 'Daily recap'),
+      group('fyi', 'b', 'Some opinion', 9),
+      group('watch', 'c', 'Search Console adds a report'),
+      group('act', 'd', 'Google completes December 2026 spam update'),
+    ]).map((g) => g.lead.id);
+    expect(ids).toEqual(['act', 'watch', 'fyi', 'noise']);
+  });
+
+  it('folds round-ups and the overflow of a prolific source, losing nothing', () => {
+    const busy = Array.from({ length: 8 }, (_, i) => group(`busy${i}`, 'search-engine-roundtable', `Opinion ${i}`));
+    const ranked = rankGroups([...busy, group('covered', 'search-engine-roundtable', 'Covered', 2), group('other', 'moz', 'Other'), group('noise', 'moz', 'Weekly recap')]);
+    const { main, folded } = balanceGroups(ranked);
+    expect(main.filter((g) => g.lead.id.startsWith('busy')).length).toBeLessThanOrEqual(3);
+    expect(main.map((g) => g.lead.id)).toEqual(expect.arrayContaining(['covered', 'other']));
+    expect(folded.map((g) => g.lead.id)).toContain('noise');
+    expect(main.length + folded.length).toBe(ranked.length);
+  });
+
+  it('keeps a day of nothing but round-ups in the main list', () => {
+    const ranked = rankGroups([group('a', 'x', 'Daily recap'), group('b', 'y', 'Weekly recap')]);
+    expect(balanceGroups(ranked)).toEqual({ main: ranked, folded: [] });
+  });
+});
+
+describe('Google update overlaps and exports', () => {
+  const incident = (id: string, title: string, beginAt: string, endAt: string | null, updates: [string, string][] = [], serviceName = 'Ranking'): GoogleIncident => ({
+    id, title, beginAt, endAt, serviceName, serviceKey: null, severity: null, statusImpact: null, latestStatus: null,
+    uri: `https://status.search.google.com/incidents/${id}`, updates: updates.map(([when, text]) => ({ when, text, status: '' })), modifiedAt: null,
+  });
+  // Real dashboard entries: Google announced both core updates before releasing them.
+  const dec = incident('dec', 'December 2026 core update', '2026-11-24T15:02:00+00:00', '2026-12-18T10:10:00+00:00', [
+    ['2026-12-18T10:09:53+00:00', 'The rollout was complete as of December 18, 2026.'],
+    ['2026-12-16T16:35:47+00:00', 'Released the December 2026 core update on December 2, 2026. This core update applies to all locations. The rollout may take up to 3 weeks to complete.'],
+    ['2026-11-24T15:03:11+00:00', 'Preannounced the December 2026 core update, which focuses on multiple improvements.'],
+  ]);
+  const jan = incident('jan', 'January 2027 core update', '2026-12-16T18:00:00+00:00', null, [
+    ['2026-12-16T22:51:05+00:00', 'Preannounced the January 2027 core update. This update is scheduled to be released in January 2027.'],
+  ]);
+  const spam = incident('spam', 'December 2026 spam update', '2026-12-08T08:29:00+00:00', '2026-12-09T12:45:00+00:00', [
+    ['2026-12-08T08:29:34+00:00', 'Released the December 2026 spam update, which applies globally and to all languages.'],
+  ]);
+  const outage = incident('out', 'Serving issue', '2026-12-17T00:00:00+00:00', '2026-12-17T03:00:00+00:00', [], 'Serving');
+  const all = [jan, outage, spam, dec];
+  const now = new Date('2027-01-02T03:00:00Z');
+
+  it('uses the release, not the announcement, as the start', () => {
+    expect(rolloutOf(dec)).toMatchObject({ phase: 'complete', announcedAt: dec.beginAt, startAt: '2026-12-02T12:00:00.000Z', startTimeKnown: false });
+    expect(rolloutOf(jan)).toMatchObject({ phase: 'announced', startAt: null });
+    expect(rolloutOf(spam)).toMatchObject({ phase: 'complete', announcedAt: null, startAt: spam.beginAt, startTimeKnown: true });
+    const released = { ...jan, updates: [...jan.updates, { when: '2027-01-12T17:00:00+00:00', text: 'Released the January 2027 core update. The rollout may take up to 3 weeks.', status: '' }] };
+    expect(rolloutOf(released)).toMatchObject({ phase: 'active', startAt: '2027-01-12T17:00:00+00:00' });
+  });
+
+  it('finds updates that rolled out together, ignoring ones only announced', () => {
+    expect(overlapsFor(dec, all, now).map((o) => [o.other.id, o.from, o.to, o.days])).toEqual([['spam', '2026-12-08', '2026-12-09', 2]]);
+    expect(overlapsFor(jan, all, now)).toEqual([]);
+    expect(overlapsFor(outage, all, now)).toEqual([]);
+    expect(rankingUpdatesOn('2026-12-08', all, now).map((i) => i.id)).toEqual(['dec', 'spam']);
+    expect(rankingUpdatesOn('2026-11-28', all, now)).toEqual([]);
+  });
+
+  it('does not count back-to-back updates as overlapping', () => {
+    const next = incident('next', 'Next update', spam.endAt!, null);
+    expect(overlapsFor(next, [spam, next], now)).toEqual([]);
+  });
+
+  const records = updateRecords(all, (i) => `https://example.com/${i.id}/`, now);
+
+  it('exports Search Console (US Pacific) dates and one row per day', () => {
+    expect(records.map((r) => [r.name, r.announced_date, r.start_date, r.end_date, r.status, r.days])).toEqual([
+      ['Google December 2026 core update', '2026-11-24', '2026-12-02', '2026-12-18', 'complete', 17],
+      ['Google December 2026 spam update', null, '2026-12-08', '2026-12-09', 'complete', 2],
+      ['Google Serving issue', null, '2026-12-16', '2026-12-16', 'complete', 1],
+      ['Google January 2027 core update', '2026-12-16', null, null, 'announced', null],
+    ]);
+    const daily = dailyRecords(records, now);
+    expect(daily[0].date).toBe('2026-12-02');
+    expect(daily.at(-1)).toEqual({ date: '2027-01-01', updates: [], overlap: false });
+    expect(daily.filter((d) => d.overlap).map((d) => d.date)).toEqual(['2026-12-08', '2026-12-09']);
+  });
+
+  it('writes safe CSV', () => {
+    expect(toCsv(['a', 'b'], [['x, "y"', -1], ['=HYPERLINK("x")', null]])).toBe('a,b\r\n"x, ""y""",-1\r\n"\'=HYPERLINK(""x"")",\r\n');
+  });
+
+  it('writes a valid calendar: exclusive end dates, short lines, stable ids', () => {
+    const ics = toIcs(records, 'example.com', now);
+    expect(ics).toContain('DTSTART;VALUE=DATE:20261202\r\nDTEND;VALUE=DATE:20261219');
+    expect(ics).toContain('UID:jan@example.com');
+    expect(ics).toContain('core update announced (not started)');
+    expect(ics.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75)).toBe(true);
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(4);
+  });
+});
+
+describe('documentation changes', () => {
+  const url = 'https://developers.google.com/search/docs/essentials/spam-policies';
+  const page = (...body: string[]) => ['# Spam policies | Google Search Central', '', '# Spam policies', '', ...body].join('\n');
+  const at = (md: string, day = '2026-12-09') => toDocPage(url, md, new Date(`${day}T06:00:00Z`))!;
+
+  it('keeps only documentation links, without fragments', () => {
+    expect(docLinks(`<a href="${url}#cloaking">a</a> <a href="/search/docs/appearance/favicon-in-search?hl=de">b</a> <a href="https://evil.test/search/docs/x">c</a> <a href="/search/blog/x">d</a>`))
+      .toEqual([url, 'https://developers.google.com/search/docs/appearance/favicon-in-search']);
+    expect(docPageUrl('javascript:alert(1)')).toBeNull();
+  });
+
+  it('splits Markdown into readable blocks, ignoring wrapping and link targets', () => {
+    expect(docBlocks('## Links\nSee [the\nguide](https://x.test/a_(b)) now.\n\n- **One**\n- Two\n\n```\na\n\nb\n```'))
+      .toEqual(['## Links', 'See the guide now.', '- One', '- Two', 'a\n\nb']);
+  });
+
+  it('ignores re-wrapped text and new link targets', () => {
+    const a = at(page('## Cloaking', '', 'Cloaking is [bad](https://x.test/1) for', 'users.'));
+    const b = at(page('## Cloaking', '', 'Cloaking is', '[bad](https://x.test/2) for users.'));
+    expect(docChange(a, b)).toBeNull();
+  });
+
+  it('records the passage before and after, under its heading', () => {
+    const a = at(page('Intro.', '', '## Cloaking', '', 'Sites may rank lower.', '', 'Same.'));
+    const b = at(page('Intro.', '', '## Cloaking', '', 'Sites will be removed.', '', 'Same.', '', 'Brand new.'));
+    const change = docChange(a, b)!;
+    expect(change.hunks).toEqual([
+      { section: 'Cloaking', before: 'Sites may rank lower.', after: 'Sites will be removed.' },
+      { section: 'Cloaking', before: null, after: 'Brand new.' },
+    ]);
+    expect(docChange(a, b)!.id).toBe(change.id);
+    const words = wordDiff(change.hunks[0]);
+    expect(words.before.map((s) => s.text).join('')).toBe('Sites may rank lower.');
+    expect(words.after.filter((s) => s.changed).map((s) => s.text).join(' ')).toContain('removed');
+  });
+
+  it('links a changelog entry to changes on its pages from around the same date', () => {
+    const change = docChange(at(page('## A', '', 'Old.')), at(page('## A', '', 'New.'), '2026-12-10'))!;
+    expect(changesForStory({ day: '2026-12-09', extra: { docUrls: [url] } }, [change])).toEqual([change]);
+    expect(changesForStory({ day: '2026-11-01', extra: { docUrls: [url] } }, [change])).toEqual([]);
+    expect(changesForStory({ day: '2026-12-09', extra: {} }, [change])).toEqual([]);
   });
 });

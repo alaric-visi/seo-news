@@ -1,0 +1,9 @@
+---
+import { IMPACT_HELP, IMPACT_LABELS } from '../config/impact';
+import type { Impact } from '../lib/impact';
+
+interface Props { impact: Impact }
+const { impact } = Astro.props;
+---
+
+<span class:list={['impact', `impact-${impact.level}`]} title={`${impact.reason}. ${IMPACT_HELP[impact.level]}`}>{IMPACT_LABELS[impact.level]}</span>

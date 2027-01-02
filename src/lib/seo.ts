@@ -1,10 +1,11 @@
 import { sourceById } from '../config/sources';
 import { tagById, type TagRule } from '../config/tags';
 import { formatDayLong, formatDayShort, londonDay } from './dates';
-import { archiveHref, dayHref, href, tagHref, updateHref } from './paths';
+import { dayHref, href, tagHref, updateHref, updatesHref } from './paths';
 import type { NewsData, StoryGroup, StoryView } from './query';
 import { truncate } from './text';
 import type { GoogleIncident } from './types';
+import { fullUpdateName, rolloutOf } from './updates';
 
 export const SITE_URL = 'https://seo-news.mikehiggins.me.uk/';
 const PERSON_ID = `${SITE_URL}#person`;
@@ -52,15 +53,15 @@ export function storyArticleSchema(story: StoryView, site?: URL) {
 
 /** Schema.org Event representation of a Google Search Status Dashboard incident. */
 export function incidentEventSchema(incident: GoogleIncident, opts: { pageUrl?: string; description?: string; site?: URL } = {}) {
-  const fullName = /^google\b/i.test(incident.title) ? incident.title : `Google ${incident.title}`;
+  const { startAt, startTimeKnown } = rolloutOf(incident);
   return {
     '@type': 'Event',
     ...(opts.pageUrl ? { '@id': `${opts.pageUrl}#event` } : {}),
-    name: fullName,
+    name: fullUpdateName(incident),
     ...(opts.description ? { description: opts.description } : {}),
     url: opts.pageUrl ?? incident.uri,
     ...(opts.pageUrl ? { sameAs: incident.uri } : {}),
-    startDate: incident.beginAt,
+    ...(startAt ? { startDate: startTimeKnown ? startAt : londonDay(startAt) } : {}),
     ...(incident.endAt ? { endDate: incident.endAt } : {}),
     organizer: {
       '@type': 'Organization',
@@ -237,6 +238,25 @@ export function archivePageGraph(opts: {
   ];
 }
 
+/** Page nodes for a stand-alone page one level below the home page. */
+export function simplePageGraph(opts: { name: string; description: string; url: string; site?: URL }): Record<string, unknown>[] {
+  return [
+    {
+      '@type': 'WebPage',
+      '@id': `${opts.url}#webpage`,
+      name: opts.name,
+      description: opts.description,
+      url: opts.url,
+      inLanguage: 'en-GB',
+      isPartOf: { '@id': WEBSITE_ID },
+      author: { '@id': PERSON_ID },
+      publisher: { '@id': PERSON_ID },
+      breadcrumb: { '@id': `${opts.url}#breadcrumb` },
+    },
+    breadcrumbSchema([{ name: 'SEO News', url: abs(href(), opts.site) }, { name: opts.name, url: opts.url }], opts.url),
+  ];
+}
+
 /** Page nodes for /tag/[tag]/ topic pages. */
 export function tagPageGraph(opts: {
   rule: TagRule;
@@ -286,7 +306,7 @@ export function updatePageGraph(opts: {
 }): Record<string, unknown>[] {
   const breadcrumbs: BreadcrumbItem[] = [
     { name: 'SEO News', url: abs(href(), opts.site) },
-    { name: 'Google updates', url: abs(archiveHref(), opts.site) },
+    { name: 'Google updates', url: abs(updatesHref(), opts.site) },
     { name: opts.fullName, url: opts.url },
   ];
 
@@ -348,9 +368,8 @@ export function dayTitle(day: string, groups: StoryGroup[]): string {
   return `${truncate(lead1, 68)}: SEO News (${shortDate}) | Mike Higgins`;
 }
 
-/** Meta description for a day page, built from its top headlines. */
-export function dayDescription(day: string, stories: StoryView[]): string {
-  const lead = stories.find((s) => s.sourceCategory === 'official') ?? stories[0];
+/** Meta description for a day page, built from its top story. */
+export function dayDescription(day: string, stories: StoryView[], lead?: StoryView): string {
   const base = `SEO news for ${formatDayLong(day)}: ${stories.length} ${stories.length === 1 ? 'story' : 'stories'} from Google and the search industry`;
   const text = lead ? `${base}, including "${lead.title}".` : `${base}.`;
   return text.length > 300 ? `${text.slice(0, 297)}…` : text;

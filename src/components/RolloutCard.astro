@@ -1,16 +1,19 @@
 ---
-/** The Google update happening now, or the last one to finish. */
+/** The Google update happening now, else one announced but not started, else the last to finish. */
 import { daysBetween, formatDayShort, londonDay } from '../lib/dates';
 import { updateHref } from '../lib/paths';
+import { overlapsFor, rolloutOf } from '../lib/updates';
 import { openIncidents, rolloutWindowDays, type NewsData } from '../lib/query';
 
 interface Props { data: NewsData }
 const { data } = Astro.props;
 const open = openIncidents(data);
-const incident = open.find((i) => i.serviceName === 'Ranking') ?? open[0] ?? data.incidents[0];
-const active = incident && !incident.endAt;
-const start = incident && londonDay(incident.beginAt);
+const incident = open.find((i) => i.serviceName === 'Ranking') ?? open[0] ?? data.incidents.find((i) => rolloutOf(i).phase === 'announced') ?? data.incidents[0];
+const rollout = incident && rolloutOf(incident);
+const active = rollout?.phase === 'active';
+const start = rollout?.startAt ? londonDay(rollout.startAt) : null;
 const day = start ? daysBetween(start, data.today) + 1 : 0;
+const overlap = incident && overlapsFor(incident, data.incidents)[0];
 const window = incident && active ? rolloutWindowDays(incident.updates) : null;
 ---
 
@@ -19,14 +22,15 @@ const window = incident && active ? rolloutWindowDays(incident.updates) : null;
     {active ? (
       <p class="stat-label stat-label-live"><span class="live-dot" aria-hidden="true"></span>{incident.serviceName === 'Ranking' ? 'Rolling out now' : 'Ongoing now'}</p>
     ) : (
-      <p class="stat-label">Last Google update</p>
+      <p class="stat-label">{rollout?.phase === 'announced' ? 'Announced, not started' : 'Last Google update'}</p>
     )}
     <p class="stat-name">{incident.title}</p>
     <p class="stat-note">
       {active
         ? `Day ${day}${window ? ` of up to ${window}` : ''}, started ${formatDayShort(start!)}`
-        : `Finished ${formatDayShort(londonDay(incident.endAt!))}`}
+        : incident.endAt ? `Finished ${formatDayShort(londonDay(incident.endAt))}` : `Google announced it on ${formatDayShort(londonDay(incident.beginAt))}`}
     </p>
+    {overlap && <p class="stat-note">Overlaps with the {overlap.other.title}</p>}
     {window && <div class="progress" aria-hidden="true"><span style={`width:${Math.min(100, Math.round((day / window) * 100))}%`}></span></div>}
   </a>
 )}

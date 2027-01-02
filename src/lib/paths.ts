@@ -11,6 +11,9 @@ export function href(path = '', hash?: string): string {
 export const dayHref = (dayOrSlug: string, daySlugs?: ReadonlyMap<string, string>) =>
   href(daySlugs?.get(dayOrSlug) ?? dayOrSlug);
 export const updateHref = (slug: string) => href(`updates/${slug}`);
+export const updatesHref = () => href('updates');
+export const docsHref = (id?: string) => href('docs-changes', id ? `c-${id}` : undefined);
+export const searchHref = () => href('search');
 export const tagHref = (tag: string) => href(`tag/${tag}`);
 export const archiveHref = (month?: string) => href('archive', month ? `m-${month}` : undefined);
 export const rssHref = () => href('rss.xml');

@@ -1,17 +1,20 @@
 ---
 import type { NewsData } from '../lib/query';
+import { updatesHref } from '../lib/paths';
 import UpdateRow from './UpdateRow.astro';
 
 interface Props {
   data: NewsData;
   currentId?: string;
+  /** List every update, without the fold or the link to the full list. */
+  all?: boolean;
 }
-const { data, currentId } = Astro.props;
+const { data, currentId, all = false } = Astro.props;
 
 const open = data.incidents.filter((i) => !i.endAt);
 const completed = data.incidents.filter((i) => i.endAt);
-const shown = [...open, ...completed.slice(0, 6)];
-const older = completed.slice(6);
+const shown = [...open, ...(all ? completed : completed.slice(0, 6))];
+const older = all ? [] : completed.slice(6);
 ---
 
 <section class="section section-split" aria-labelledby="google-updates-heading">
@@ -20,6 +23,7 @@ const older = completed.slice(6);
     <p class="section-note">
       Rollouts and incidents from the <a href="https://status.search.google.com/" rel="noopener" target="_blank" class="accent-link">Google Search Status Dashboard</a>.
     </p>
+    {!all && <a href={updatesHref()} class="pill pill-line pill-small">Dates, overlaps and exports</a>}
   </div>
   {data.incidents.length === 0 ? (
     <p class="section-note">No incidents recorded yet.</p>

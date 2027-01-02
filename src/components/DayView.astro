@@ -1,8 +1,11 @@
 ---
-import { groupsForDay, type NewsData, type StoryView } from '../lib/query';
+import { balancedGroupsForDay, type NewsData, type StoryView } from '../lib/query';
 import { formatDayLong, formatDayShort, formatTime } from '../lib/dates';
-import { dayHref } from '../lib/paths';
+import { IMPACT_HELP, IMPACT_LABELS } from '../config/impact';
+import { dayHref, updateHref } from '../lib/paths';
 import { dayHeading } from '../lib/seo';
+import { rankingUpdatesOn } from '../lib/updates';
+import { IMPACT_LEVELS } from '../lib/types';
 import Calendar from './Calendar.astro';
 import ExpandStories from './ExpandStories.astro';
 import GoogleUpdatesPanel from './GoogleUpdatesPanel.astro';
@@ -21,7 +24,10 @@ interface Props {
 }
 
 const { data, day, isHome = false, soFarToday = [] } = Astro.props;
-const groups = groupsForDay(data, day);
+const { main, folded } = balancedGroupsForDay(data, day);
+const groups = [...main, ...folded];
+const levels = IMPACT_LEVELS.map((l) => ({ level: l, count: groups.filter((g) => g.lead.impact.level === l).length })).filter((l) => l.count);
+const updates = rankingUpdatesOn(day, data.incidents);
 const stories = data.byDay.get(day) ?? [];
 const digest = data.digests.get(day);
 const introParagraphs = digest ? digest.intro.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean) : [];
@@ -36,7 +42,7 @@ const isYesterday = day === data.days.find((d) => d < data.today);
 const edition = isToday ? 'Today' : isHome && isYesterday ? 'Yesterday' : 'Latest edition';
 const more = stories.length - 1;
 // Open the first story that has something to read.
-const openIndex = Math.max(0, groups.findIndex((g) => g.lead.summary || g.others.length > 0));
+const openIndex = Math.max(0, main.findIndex((g) => g.lead.summary || g.others.length > 0));
 ---
 
 <Hero label={isHome ? edition : formatDayLong(day)} titleId="day-heading" long={!isHome}>
@@ -106,9 +112,26 @@ const openIndex = Math.max(0, groups.findIndex((g) => g.lead.summary || g.others
     <h2 id="stories-heading" class="section-title">Stories</h2>
     <ExpandStories />
   </div>
+  <ul class="impact-key">
+    {levels.map(({ level, count }) => <li><span class:list={['impact', `impact-${level}`]}>{IMPACT_LABELS[level]}</span> {count} <span class="impact-help">{IMPACT_HELP[level]}</span></li>)}
+  </ul>
+  {updates.length > 1 && (
+    <aside class="overlap" aria-label="Overlapping updates">
+      <p class="overlap-title">{updates.length} ranking updates were rolling out on this day</p>
+      <p class="overlap-note">{updates.map((u, i) => <>{i > 0 && (i === updates.length - 1 ? ' and ' : ', ')}<a href={updateHref(data.incidentSlugs.get(u.id)!)} class="accent-link">{u.title}</a></>)}. Ranking or traffic changes can't be pinned on one of them.</p>
+    </aside>
+  )}
   <ol class="stories">
-    {groups.map((g, i) => <StoryRow story={g.lead} others={g.others} elsewhere={g.elsewhere} daySlugs={data.daySlugs} index={i + 1} open={i === openIndex} />)}
+    {main.map((g, i) => <StoryRow story={g.lead} others={g.others} elsewhere={g.elsewhere} daySlugs={data.daySlugs} index={i + 1} open={i === openIndex} />)}
   </ol>
+  {folded.length > 0 && (
+    <details class="rules-more">
+      <summary class="pill pill-line pill-small">Show {folded.length} more: round-ups, seasonal posts and extra stories from busy sources</summary>
+      <ol class="stories">
+        {folded.map((g, i) => <StoryRow story={g.lead} others={g.others} elsewhere={g.elsewhere} daySlugs={data.daySlugs} index={main.length + i + 1} />)}
+      </ol>
+    </details>
+  )}
 </section>
 
 <GoogleUpdatesPanel data={data} />

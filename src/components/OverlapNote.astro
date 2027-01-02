@@ -1,0 +1,27 @@
+---
+/** Warns that two or more ranking updates were rolling out at once. */
+import { formatDayRange, formatDayShort } from '../lib/dates';
+import { updateHref } from '../lib/paths';
+import type { NewsData } from '../lib/query';
+import { overlapsFor } from '../lib/updates';
+import type { GoogleIncident } from '../lib/types';
+
+interface Props { data: NewsData; incident: GoogleIncident }
+const { data, incident } = Astro.props;
+const overlaps = overlapsFor(incident, data.incidents);
+---
+
+{overlaps.length > 0 && (
+  <aside class="overlap" aria-label="Overlapping updates">
+    <p class="overlap-title">Overlaps with {overlaps.length === 1 ? 'another update' : `${overlaps.length} other updates`}</p>
+    <ul>
+      {overlaps.map((o) => (
+        <li>
+          <a href={updateHref(data.incidentSlugs.get(o.other.id)!)} class="accent-link">{o.other.title}</a>:{' '}
+          {o.ongoing ? `since ${formatDayShort(o.from)}, both still rolling out` : `${formatDayRange(o.from, o.to)} (${o.days} ${o.days === 1 ? 'day' : 'days'})`}
+        </li>
+      ))}
+    </ul>
+    <p class="overlap-note">Ranking or traffic changes on those days can't be pinned on one update. Compare dates outside the overlap first.</p>
+  </aside>
+)}

@@ -1,6 +1,9 @@
 import { appendFileSync } from 'node:fs';
+import { readFile, rm } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import tailwind from '@astrojs/tailwind';
+import * as pagefind from 'pagefind';
 
 /** Appends 301 redirects from bare /YYYY-MM-DD/ paths to their descriptive /YYYY-MM-DD-<slug>/ URLs. */
 function dayRedirects() {
@@ -25,10 +28,33 @@ function dayRedirects() {
   };
 }
 
+/** Builds the search index (one record per story) from /search-records.json, then removes that file. */
+function searchIndex() {
+  return {
+    name: 'search-index',
+    hooks: {
+      'astro:build:done': async ({ dir, logger }) => {
+        const file = new URL('search-records.json', dir);
+        const records = JSON.parse(await readFile(file, 'utf8'));
+        const check = ({ errors }) => {
+          if (errors.length) throw new Error(`Search index: ${errors.join('; ')}`);
+        };
+        const created = await pagefind.createIndex();
+        check(created);
+        for (const record of records) check(await created.index.addCustomRecord(record));
+        check(await created.index.writeFiles({ outputPath: fileURLToPath(new URL('pagefind/', dir)) }));
+        await pagefind.close();
+        await rm(file);
+        logger.info(`${records.length} stories indexed for search`);
+      },
+    },
+  };
+}
+
 // Served at the root of its own subdomain.
 export default defineConfig({
   site: 'https://seo-news.mikehiggins.me.uk',
   trailingSlash: 'always',
   build: { format: 'directory' },
-  integrations: [tailwind({ applyBaseStyles: false }), dayRedirects()],
+  integrations: [tailwind({ applyBaseStyles: false }), dayRedirects(), searchIndex()],
 });

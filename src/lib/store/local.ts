@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { DayDigest, FetchRun, GoogleIncident, NewStory, Story, StorySummary } from '../types';
+import type { DayDigest, DocChange, DocPage, FetchRun, GoogleIncident, NewStory, Story, StorySummary } from '../types';
 import type { NewsStore } from './index';
 
 interface LocalData {
@@ -10,9 +10,11 @@ interface LocalData {
   digests: DayDigest[];
   incidents: GoogleIncident[];
   runs: FetchRun[];
+  docPages: DocPage[];
+  docChanges: DocChange[];
 }
 
-const EMPTY: LocalData = { stories: [], summaries: [], digests: [], incidents: [], runs: [] };
+const EMPTY: LocalData = { stories: [], summaries: [], digests: [], incidents: [], runs: [], docPages: [], docChanges: [] };
 
 /** JSON-file store for local previews and tests. Not safe for concurrent writers. */
 export class LocalStore implements NewsStore {
@@ -100,5 +102,30 @@ export class LocalStore implements NewsStore {
 
   async listIncidents(): Promise<GoogleIncident[]> {
     return (await this.load()).incidents;
+  }
+
+  async listDocPages(): Promise<DocPage[]> {
+    return (await this.load()).docPages;
+  }
+
+  async upsertDocPages(pages: DocPage[]): Promise<void> {
+    if (!pages.length) return;
+    const data = await this.load();
+    const byUrl = new Map(data.docPages.map((p) => [p.url, p]));
+    for (const p of pages) byUrl.set(p.url, p);
+    data.docPages = [...byUrl.values()];
+    await this.save(data);
+  }
+
+  async insertDocChanges(changes: DocChange[]): Promise<void> {
+    if (!changes.length) return;
+    const data = await this.load();
+    const seen = new Set(data.docChanges.map((c) => c.id));
+    data.docChanges.push(...changes.filter((c) => !seen.has(c.id)));
+    await this.save(data);
+  }
+
+  async listDocChanges(): Promise<DocChange[]> {
+    return (await this.load()).docChanges;
   }
 }

@@ -1,0 +1,157 @@
+---
+import { CATEGORY_LABELS, SOURCES } from '../config/sources';
+import { IMPACT_LABELS } from '../config/impact';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { activeTags, loadNews } from '../lib/query';
+import { simplePageGraph } from '../lib/seo';
+import { href } from '../lib/paths';
+
+const data = await loadNews();
+const title = 'Search SEO News by Topic, Source & Date | Mike Higgins';
+const description = 'Search every SEO News story and filter by topic, source type, impact and date.';
+const pageUrl = new URL(Astro.url.pathname, Astro.site).toString();
+const withStories = new Set(data.stories.map((s) => s.sourceId));
+const sources = SOURCES.filter((s) => withStories.has(s.id)).sort((a, b) => a.name.localeCompare(b.name));
+const first = data.days[data.days.length - 1];
+const last = data.days[0];
+---
+
+<BaseLayout title={title} description={description} section="search" ogSlug="search" ogAlt="Search SEO News" schemaNodes={simplePageGraph({ name: 'Search SEO News', description, url: pageUrl, site: Astro.site })}>
+  <section aria-labelledby="search-heading">
+    <div class="page-intro">
+      <h1 id="search-heading" class="hero-title">Search the archive</h1>
+      <form id="search-form" class="search-form" role="search" data-days={JSON.stringify(data.days)} data-index={href('pagefind/pagefind.js')}>
+        <label class="field field-wide"><span>Words</span><input type="search" name="q" placeholder="e.g. site reputation abuse" autocomplete="off" /></label>
+        <label class="field"><span>Topic</span>
+          <select name="topic"><option value="">Any topic</option>{activeTags(data).map((t) => <option value={t.id}>{t.label}</option>)}</select>
+        </label>
+        <label class="field"><span>Source type</span>
+          <select name="type"><option value="">Any type</option>{Object.entries(CATEGORY_LABELS).map(([id, label]) => <option value={id}>{label}</option>)}</select>
+        </label>
+        <label class="field"><span>Source</span>
+          <select name="source"><option value="">Any source</option>{sources.map((s) => <option value={s.id}>{s.name}</option>)}</select>
+        </label>
+        <label class="field"><span>Impact</span>
+          <select name="impact"><option value="">Any impact</option>{Object.entries(IMPACT_LABELS).map(([id, label]) => <option value={id}>{label}</option>)}</select>
+        </label>
+        <label class="field"><span>From</span><input type="date" name="from" min={first} max={last} /></label>
+        <label class="field"><span>To</span><input type="date" name="to" min={first} max={last} /></label>
+        <button type="reset" class="pill pill-line pill-small">Clear</button>
+      </form>
+    </div>
+    <div class="section search-results">
+      <p id="search-status" class="section-note" role="status">Loading search…</p>
+      <noscript><p class="section-note">Search needs JavaScript. You can also browse the archive by day.</p></noscript>
+      <ol id="search-list" class="stories"></ol>
+      <button type="button" id="search-more" class="pill pill-line pill-small" hidden>Show more</button>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  interface Hit { data(): Promise<{ url: string; meta: Record<string, string> }> }
+  interface Pagefind {
+    init(): Promise<void>;
+    search(q: string | null, opts: { filters: Record<string, unknown>; sort?: Record<string, string> }): Promise<{ results: Hit[] }>;
+  }
+
+  const PAGE = 20;
+  const form = document.getElementById('search-form') as HTMLFormElement;
+  const list = document.getElementById('search-list') as HTMLOListElement;
+  const status = document.getElementById('search-status') as HTMLElement;
+  const more = document.getElementById('search-more') as HTMLButtonElement;
+  const days: string[] = JSON.parse(form.dataset.days ?? '[]');
+  const KEYS = ['q', 'topic', 'type', 'source', 'impact', 'from', 'to'];
+  const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement;
+  const dayText = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+  let pagefind: Pagefind | null = null;
+  let hits: Hit[] = [];
+  let shown = 0;
+  /** Counts searches, so a slow earlier one can't overwrite a later one. */
+  let run = 0;
+
+  const el = (tag: string, cls: string, text = '') => {
+    const node = document.createElement(tag);
+    node.className = cls;
+    node.textContent = text;
+    return node;
+  };
+
+  /** Built with DOM calls, never HTML strings: headlines and summaries come from outside. */
+  function row(url: string, meta: Record<string, string>): HTMLElement {
+    const li = el('li', 'story');
+    const article = el('article', 'story-row search-row');
+    const title = el('h2', 'story-title');
+    const link = el('a', '', meta.title) as HTMLAnchorElement;
+    if (/^https?:\/\//i.test(meta.link)) link.href = meta.link;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    title.append(link);
+    const info = el('p', 'story-meta');
+    const day = el('a', 'accent-link', dayText.format(new Date(`${meta.day}T12:00:00Z`))) as HTMLAnchorElement;
+    day.href = url;
+    info.append(el('span', `impact impact-${meta.impact}`, meta.impactLabel), ' ', el('span', 'story-source', meta.source), ', ', day);
+    article.append(title, info);
+    if (meta.summary) {
+      const text = el('p', 'search-summary', `${meta.summary} `);
+      text.append(el('span', 'ai-note', 'AI summary'));
+      article.append(text);
+    }
+    li.append(article);
+    return li;
+  }
+
+  async function showMore(id: number) {
+    const next = await Promise.all(hits.slice(shown, shown + PAGE).map((h) => h.data()));
+    if (id !== run) return;
+    list.append(...next.map((d) => row(d.url, d.meta)));
+    shown += next.length;
+    more.hidden = shown >= hits.length;
+  }
+
+  async function search() {
+    if (!pagefind) return;
+    const id = ++run;
+    const value = Object.fromEntries(KEYS.map((k) => [k, field(k).value.trim()]));
+    const params = new URLSearchParams(Object.entries(value).filter(([, v]) => v));
+    history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}`);
+
+    const filters: Record<string, unknown> = {};
+    for (const k of ['topic', 'type', 'source', 'impact']) if (value[k]) filters[k] = value[k];
+    if (value.from || value.to) {
+      const range = days.filter((d) => (!value.from || d >= value.from) && (!value.to || d <= value.to));
+      // "none" matches no day, so an empty range gives no results rather than all of them.
+      filters.day = { any: range.length ? range : ['none'] };
+    }
+    // With words, best match first; with filters only, newest first.
+    const { results } = await pagefind.search(value.q || null, { filters, ...(value.q ? {} : { sort: { date: 'desc' } }) });
+    if (id !== run) return;
+    hits = results;
+    shown = 0;
+    list.replaceChildren();
+    status.textContent = results.length
+      ? `${results.length.toLocaleString('en-GB')} ${results.length === 1 ? 'story' : 'stories'}, ${value.q ? 'best match' : 'newest'} first`
+      : 'No stories match. Try fewer filters or a wider date range.';
+    await showMore(id);
+  }
+
+  let timer: ReturnType<typeof setTimeout>;
+  const soon = (ms: number) => { clearTimeout(timer); timer = setTimeout(search, ms); };
+  form.addEventListener('submit', (e) => { e.preventDefault(); soon(0); });
+  form.addEventListener('input', (e) => soon((e.target as HTMLElement).getAttribute('name') === 'q' ? 200 : 0));
+  form.addEventListener('reset', () => soon(0));
+  more.addEventListener('click', () => showMore(run));
+
+  const params = new URLSearchParams(location.search);
+  for (const k of KEYS) if (params.has(k)) field(k).value = params.get(k)!;
+  try {
+    pagefind = (await import(/* @vite-ignore */ form.dataset.index!)) as Pagefind;
+    await pagefind.init();
+    await search();
+  } catch {
+    status.textContent = import.meta.env.DEV
+      ? 'The search index is made by the production build: run npm run build, then npm run preview.'
+      : "Search couldn't load. Reload the page to try again.";
+  }
+</script>

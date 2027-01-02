@@ -4,7 +4,7 @@ import '@fontsource/funnel-display/400.css';
 import '../styles/global.css';
 import AboutDialog from '../components/AboutDialog.astro';
 import { formatDayShort, formatTime, londonDay } from '../lib/dates';
-import { archiveHref, href, rssHref } from '../lib/paths';
+import { archiveHref, docsHref, href, rssHref, searchHref, updatesHref } from '../lib/paths';
 import { buildSchemaGraph } from '../lib/seo';
 
 interface Props {
@@ -13,7 +13,7 @@ interface Props {
   /** Page-specific Schema.org nodes merged into the unified JSON-LD @graph. */
   schemaNodes?: Record<string, unknown>[];
   /** Which header link is current. */
-  section?: 'today' | 'archive' | null;
+  section?: 'today' | 'updates' | 'archive' | 'search' | null;
   /** Open Graph image slug under /og/ (see src/pages/og/[...slug].png.ts). */
   ogSlug?: string;
   /** Alt text for the Open Graph image. */
@@ -109,8 +109,10 @@ const builtAt = new Date().toISOString();
       </a>
       <nav aria-label="Main" class="site-nav">
         <a href={href()} class="site-nav-link site-nav-today" aria-current={section === 'today' ? 'page' : undefined}>Today</a>
-        <a href={archiveHref()} class="site-nav-link" aria-current={section === 'archive' ? 'page' : undefined}>Archive</a>
-        <button type="button" class="site-nav-link" data-open-about aria-haspopup="dialog">About</button>
+        <a href={updatesHref()} class="site-nav-link" aria-current={section === 'updates' ? 'page' : undefined}>Updates</a>
+        <a href={archiveHref()} class="site-nav-link site-nav-archive" aria-current={section === 'archive' ? 'page' : undefined}>Archive</a>
+        <a href={searchHref()} class="site-nav-link" aria-current={section === 'search' ? 'page' : undefined}>Search</a>
+        <button type="button" class="site-nav-link site-nav-about" data-open-about aria-haspopup="dialog">About</button>
         <a href="https://mikehiggins.me.uk/" target="_blank" rel="noopener" class="site-nav-link site-nav-credit" title="By Mike Higgins">mikehiggins.me.uk ↗</a>
         <a href={rssHref()} class="pill">RSS feed</a>
       </nav>
@@ -133,7 +135,10 @@ const builtAt = new Date().toISOString();
           <a href={href()} class="brand"><span class="brand-name">SEO News</span></a>
           <ul class="footer-links">
             <li><a href={href()}>Today</a></li>
+            <li><a href={updatesHref()}>Google updates</a></li>
+            <li><a href={docsHref()}>Documentation changes</a></li>
             <li><a href={archiveHref()}>Archive</a></li>
+            <li><a href={searchHref()}>Search</a></li>
             <li><button type="button" data-open-about aria-haspopup="dialog">About</button></li>
             <li><a href="https://mikehiggins.me.uk/" target="_blank" rel="noopener">mikehiggins.me.uk <span aria-hidden="true">↗</span></a></li>
           </ul>

@@ -3,9 +3,11 @@
 import { CATEGORY_LABELS, sourceById } from '../config/sources';
 import { tagById } from '../config/tags';
 import { formatDayShort, formatTime } from '../lib/dates';
-import { dayHref } from '../lib/paths';
+import { dayHref, docsHref } from '../lib/paths';
 import type { StoryView } from '../lib/query';
 import Chevron from './Chevron.astro';
+import DocDiff from './DocDiff.astro';
+import ImpactLabel from './ImpactLabel.astro';
 import TagChip from './TagChip.astro';
 
 interface Props {
@@ -25,7 +27,9 @@ const official = story.sourceCategory === 'official';
 const discussionUrl = typeof story.extra.discussionUrl === 'string' ? story.extra.discussionUrl : null;
 const sourceHomepage = sourceById(story.sourceId)?.homepage;
 const keywordList = story.tags.map((id) => tagById(id)?.label ?? id).join(', ');
-const hasBody = Boolean(story.summary || others.length || elsewhere.length || story.tags.length || discussionUrl);
+/** Passages shown in the list; the documentation page has the rest. */
+const DOC_PASSAGES = 2;
+const hasBody = Boolean(story.summary || story.docChanges.length || others.length || elsewhere.length || story.tags.length || discussionUrl);
 // By-day lists sit under h3 day headings.
 const Heading = index === undefined ? 'h4' : 'h3';
 const bodyId = `story-${story.id}`;
@@ -33,7 +37,7 @@ const visibleElsewhere = elsewhere.slice(0, 4);
 const extraElsewhere = elsewhere.slice(4);
 ---
 
-<li class:list={['story', hasBody && 'has-body', hasBody && open && 'is-open']}>
+<li id={`s-${story.id}`} class:list={['story', hasBody && 'has-body', hasBody && open && 'is-open']}>
   <article class="story-row" itemscope itemtype="https://schema.org/NewsArticle">
     {index === undefined
       ? <time datetime={story.publishedAt} itemprop="datePublished" class="story-num">{formatTime(story.publishedAt)}</time>
@@ -42,6 +46,7 @@ const extraElsewhere = elsewhere.slice(4);
       <a href={story.url} itemprop="url" rel="noopener" target="_blank">{story.title}<span class="sr-only"> (opens on {story.sourceName})</span></a>
     </Heading>
     <p class="story-meta">
+      <ImpactLabel impact={story.impact} />
       {official ? (
         <span class="story-official">
           <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0l2 5.3 5.6.3-4.4 3.6 1.5 5.4L8 11.6 3.3 14.6l1.5-5.4L.4 5.6 6 5.3z" /></svg>{CATEGORY_LABELS.official}
@@ -72,6 +77,14 @@ const extraElsewhere = elsewhere.slice(4);
                 </p>
               )}
 
+              {story.docChanges.map((c) => (
+                <div class="story-sub">
+                  <p class="story-sub-title">What changed: {c.title}</p>
+                  <DocDiff change={c} limit={DOC_PASSAGES} />
+                  <a href={docsHref(c.id)} class="accent-link text-[14px]">{c.hunks.length > DOC_PASSAGES ? `See all ${c.hunks.length} changed passages` : 'See this change on its own'}</a>
+                </div>
+              ))}
+
               {others.length > 0 && (
                 <div class:list={[story.summary && 'story-sub']}>
                   <p class="story-sub-title">Also covered by</p>
@@ -79,7 +92,7 @@ const extraElsewhere = elsewhere.slice(4);
                     {others.map((s) => {
                       const homepage = sourceById(s.sourceId)?.homepage;
                       return (
-                        <li itemscope itemtype="https://schema.org/NewsArticle">
+                        <li id={`s-${s.id}`} itemscope itemtype="https://schema.org/NewsArticle">
                           <meta itemprop="datePublished" content={s.publishedAt} />
                           <span itemprop="publisher" itemscope itemtype="https://schema.org/Organization">
                             <span itemprop="name">{s.sourceName}</span>

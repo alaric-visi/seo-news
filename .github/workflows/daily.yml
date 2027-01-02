@@ -51,6 +51,11 @@ jobs:
         id: fetch
         run: npm run news:fetch
 
+      - name: Check Google's documentation for wording changes
+        # Optional: the news goes out even if this fails.
+        continue-on-error: true
+        run: npm run news:docs
+
       - name: Write AI summaries
         # Optional: a DeepSeek outage must not stop the day's stories being published.
         continue-on-error: true

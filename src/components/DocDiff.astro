@@ -1,0 +1,36 @@
+---
+/** Before and after text of the passages that changed on one documentation page. */
+import { wordDiff } from '../lib/docs';
+import type { DocChange } from '../lib/types';
+
+interface Props {
+  change: DocChange;
+  /** Show at most this many passages. */
+  limit?: number;
+}
+const { change, limit = Infinity } = Astro.props;
+const hunks = change.hunks.slice(0, limit);
+---
+
+{hunks.map((h) => {
+  const { before, after } = wordDiff(h);
+  return (
+    <div class="doc-hunk">
+      {h.section && <p class="doc-section">{h.section}</p>}
+      <div class="doc-sides">
+        <div>
+          <p class="doc-side-label">Before</p>
+          {before.length
+            ? <p class="doc-text">{before.map((s) => (s.changed ? <del>{s.text}</del> : s.text))}</p>
+            : <p class="doc-none">Not on the page</p>}
+        </div>
+        <div>
+          <p class="doc-side-label">After</p>
+          {after.length
+            ? <p class="doc-text">{after.map((s) => (s.changed ? <ins>{s.text}</ins> : s.text))}</p>
+            : <p class="doc-none">Removed from the page</p>}
+        </div>
+      </div>
+    </div>
+  );
+})}

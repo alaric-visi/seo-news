@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { DayDigest, FetchRun, GoogleIncident, NewStory, Story, StorySummary } from '../types';
+import type { DayDigest, DocChange, DocPage, FetchRun, GoogleIncident, NewStory, Story, StorySummary } from '../types';
 import type { NewsStore } from './index';
 
 // Row shapes as stored in Postgres (snake_case). See supabase/migrations.
@@ -196,5 +196,39 @@ export class SupabaseStore implements NewsStore {
       updates: r.updates ?? [],
       modifiedAt: r.modified_at,
     }));
+  }
+
+  async listDocPages(): Promise<DocPage[]> {
+    const rows = await this.all<any>('doc_pages', '*', 'url');
+    return rows.map((r) => ({ url: r.url, title: r.title, content: r.content, hash: r.hash, updatedAt: r.updated_at }));
+  }
+
+  async upsertDocPages(pages: DocPage[]): Promise<void> {
+    if (!pages.length) return;
+    const { error } = await this.db.from('doc_pages').upsert(
+      pages.map((p) => ({ url: p.url, title: p.title, content: p.content, hash: p.hash, updated_at: p.updatedAt })),
+      { onConflict: 'url' },
+    );
+    if (error) throw new Error(`Supabase doc_pages upsert: ${error.message}`);
+  }
+
+  async insertDocChanges(changes: DocChange[]): Promise<void> {
+    if (!changes.length) return;
+    const { error } = await this.db.from('doc_changes').upsert(
+      changes.map((c) => ({ id: c.id, url: c.url, title: c.title, detected_at: c.detectedAt, day: c.day, hunks: c.hunks })),
+      { onConflict: 'id', ignoreDuplicates: true },
+    );
+    if (error) throw new Error(`Supabase doc_changes insert: ${error.message}`);
+  }
+
+  async listDocChanges(): Promise<DocChange[]> {
+    const { error, status } = await this.db.from('doc_changes').select('id').limit(1);
+    // The table comes from a later migration. Until that is run, publish the site without it.
+    if (error && (status === 404 || error.code === 'PGRST205' || error.code === '42P01')) {
+      console.warn('doc_changes table not found: run supabase/migrations/20270102000000_doc_changes.sql to track documentation changes.');
+      return [];
+    }
+    const rows = await this.all<any>('doc_changes', '*', 'id');
+    return rows.map((r) => ({ id: r.id, url: r.url, title: r.title, detectedAt: r.detected_at, day: r.day, hunks: r.hunks ?? [] }));
   }
 }

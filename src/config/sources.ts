@@ -28,6 +28,8 @@ export interface SourceConfig {
    * When set, an item is kept only if at least one pattern matches its title or excerpt.
    */
   includePatterns?: RegExp[];
+  /** Keep the documentation pages an item links to, to show their wording changes beside it. */
+  trackDocLinks?: boolean;
   backfillDays?: number;
   timeoutMs?: number;
   notes?: string;
@@ -70,6 +72,7 @@ export const SOURCES: SourceConfig[] = [
     format: 'feed',
     enabled: true,
     dedupeBy: 'guid',
+    trackDocLinks: true,
     tags: ['google', 'documentation'],
     notes: 'Items link to a monthly anchor (…/updates#july-2026), so the guid identifies each change.',
   },

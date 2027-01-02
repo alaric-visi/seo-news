@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { londonDay } from '../lib/dates';
-import { dayHref, href, tagHref, updateHref } from '../lib/paths';
+import { dayHref, docsHref, href, tagHref, updateHref, updatesHref } from '../lib/paths';
 import { activeTags, loadNews } from '../lib/query';
 
 /** The app's own sitemap; the portfolio's sitemap can reference it once the app is live. */
@@ -10,6 +10,8 @@ export const GET: APIRoute = async ({ site }) => {
   const urls: { loc: string; lastmod?: string }[] = [
     { loc: abs(href()), lastmod: data.days[0] },
     { loc: abs(href('archive')), lastmod: data.days[0] },
+    { loc: abs(updatesHref()), lastmod: data.days[0] },
+    { loc: abs(docsHref()), lastmod: data.docChanges[0]?.day },
     ...data.days.map((d) => ({ loc: abs(dayHref(d, data.daySlugs)), lastmod: d })),
     ...data.incidents.map((i) => ({
       loc: abs(updateHref(data.incidentSlugs.get(i.id)!)),

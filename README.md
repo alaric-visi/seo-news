@@ -53,7 +53,7 @@ The application is engineered as an immutable static site generated with Astro 5
 |                                                                                v                   |
 |  +-----------------------+     +------------------------+     +---------------------------------+  |
 |  | DeepSeek LLM Engine   | <-- | Multi-Pass Clustering  | <-- | Storage Layer                   |  |
-|  | (JSON Mode, v3 Prompt)|     | (Union-Find + Jaccard) |     | (Supabase PostgreSQL / RLS)     |  |
+|  | (JSON Mode, v4 Prompt)|     | (Union-Find + Jaccard) |     | (Supabase PostgreSQL / RLS)     |  |
 |  +-----------------------+     +------------------------+     +---------------------------------+  |
 |              |                                                                                     |
 |              v                                                                                     |
@@ -212,6 +212,10 @@ When rendering a grouped event card on the interface:
 3. Coverage from other outlets is nested underneath in reverse chronological order.
 4. Cross-day coverage linking to the same event published earlier or later is surfaced in a dedicated chronological accordion.
 
+#### Impact Ranking and Source Balance (`src/lib/impact.ts`)
+
+Keyword rules in `src/config/impact.ts` label every story "Act now", "Watch" or "FYI" at build time. Groups are listed in that order, then by how many outlets covered them. No source fills more than about a quarter of a day's main list: its extra stories fold underneath, along with recaps and seasonal posts. Daily URLs are derived from a separate fixed order, so changing a rule never moves a page.
+
 ---
 
 ### 3. Dynamic Build-Time Tagging Engine (`src/lib/tagging.ts`)
@@ -258,7 +262,7 @@ The summarisation layer produces concise technical paragraph summaries for indiv
 * **Chunked Execution and Retries**: Days with heavy news volume are partitioned into 8-story chunks to keep structured JSON output reliable. If DeepSeek omits any requested ID, the script automatically retries the missing IDs in a follow-up request.
 * **Post-Processing Guardrails**: Every summary and intro passes through `sanitiseOutput()` to strip any stray em dashes and normalise whitespace before truncation.
 * **Editorial Invalidation**: Day intros are generated for days with five or more stories (`MIN_EDITION_STORIES`). If late-arriving stories are fetched after an intro was initially generated, the story count discrepancy triggers an automatic rewrite.
-* **Audit Trail**: Every generated summary and intro record is committed to PostgreSQL along with the generating model name and prompt version string (`v3`), allowing historical prompt tracking and targeted regeneration via `--upgrade` (or the `upgrade_summaries` workflow input).
+* **Audit Trail**: Every generated summary and intro record is committed to PostgreSQL along with the generating model name and prompt version string (`v4`), allowing historical prompt tracking and targeted regeneration via `--upgrade` (or the `upgrade_summaries` workflow input).
 
 ---
 
@@ -318,7 +322,7 @@ The persistence tier relies on PostgreSQL with strict Row Level Security (RLS) e
 
 #### Row Level Security Policies
 
-* The static site build authenticates using the Supabase publishable/anonymous key, which is granted `SELECT` access exclusively on public data tables: `stories`, `story_summaries`, `day_digests` and `google_incidents`.
+* The static site build authenticates using the Supabase publishable/anonymous key, which is granted `SELECT` access exclusively on public data tables: `stories`, `story_summaries`, `day_digests`, `google_incidents` and `doc_changes`.
 * All mutations (inserts, updates and run logging) are executed by automated scripts using the Supabase secret service key, which bypasses RLS.
 * The internal telemetry table `fetch_runs` maintains no public RLS policy, protecting pipeline health statistics and error traces from external inspection.
 
@@ -334,6 +338,9 @@ The user-facing site is pre-rendered into static HTML, CSS and asset bundles usi
 |---|---|---|
 | `/` | `src/pages/index.astro` | Dynamic edition resolving the latest complete day alongside an active "so far today" ledger for early-morning updates. |
 | `/[date]/` | `src/pages/[date].astro` | Descriptive daily edition (`/YYYY-MM-DD-<lead-story-slug>/` with 301 redirects from `/YYYY-MM-DD/`) showing the day's AI intro, grouped event clusters and day navigation. |
+| `/updates/` | `src/pages/updates/index.astro` | Every Google update with real rollout dates, overlapping rollouts and CSV, calendar and JSON exports. |
+| `/docs-changes/` | `src/pages/docs-changes.astro` | Wording changes in Google's Search documentation, with the text before and after. |
+| `/search/` | `src/pages/search.astro` | Pagefind search with topic, source type, source, impact and date filters. |
 | `/updates/[slug]/` | `src/pages/updates/[slug].astro` | Dedicated Google algorithm update hub showing official status timelines, rollout progress and chronological industry coverage. |
 | `/archive/` | `src/pages/archive.astro` | Multi-month density calendar shaded according to publication volume. |
 | `/tag/[tag]/` | `src/pages/tag/[tag].astro` | Historical topic archive aggregating coverage filtered by taxonomy rules. |
@@ -381,22 +388,27 @@ Social cards (1200 x 630 PNG) are rasterised dynamically during the Astro compil
 ├── public/                      # Static favicons, web manifest and brand logo
 ├── scripts/
 │   ├── fetch.ts                 # Source poll, parse, canonicalise and ingest script
+│   ├── docs.ts                  # Google documentation wording tracker
 │   ├── summarise.ts             # DeepSeek AI technical paragraph summary and intro generator
 │   └── env.ts                   # Environment variable parser and CLI flag loader
 ├── src/
 │   ├── config/
 │   │   ├── sources.ts           # Upstream RSS, Atom and JSON source definitions
+│   │   ├── impact.ts            # Act now / Watch / FYI rules
 │   │   └── tags.ts              # Declarative topic rules and category mappings
 │   ├── components/              # Astro UI components (DayView, Hero, StoryRow, Calendar, RolloutCard, Topics)
 │   ├── layouts/                 # Base HTML document shell and metadata tags
 │   ├── lib/
 │   │   ├── cluster.ts           # Union-Find and Jaccard event clustering logic
 │   │   ├── dates.ts             # Europe/London calendar arithmetic and date formatters
+│   │   ├── docs.ts              # Documentation parsing and before/after diffs
+│   │   ├── impact.ts            # Impact ranking and source balancing
 │   │   ├── ingest.ts            # Raw feed item to validated story conversion
 │   │   ├── parse.ts             # XML, RSS, Atom and Google Status parsers
 │   │   ├── query.ts             # In-memory aggregation, group sorting and caching
 │   │   ├── seo.ts               # Schema.org @graph builders and SEO title/heading helpers
 │   │   ├── text.ts              # HTML stripping, entity decoding, slugifying and excerpt trimming
+│   │   ├── updates.ts           # Rollout dates, overlaps and export formats
 │   │   ├── url.ts               # Tracking pruning and URL canonicalisation
 │   │   ├── llm/                 # DeepSeek API client and prompt schemas
 │   │   ├── store/               # NewsStore abstraction (Supabase and Local implementations)
@@ -507,7 +519,7 @@ npm run dev
 
 ### 3. Executing Unit and Integration Tests
 
-The test suite is powered by Vitest. It validates feed parsing across RSS, Atom, RDF and JSON formats, checks London timezone date conversions across summer time boundaries, tests URL canonicalisation and headline slugification, verifies `includePatterns` filtering and keyword tagging accuracy, checks `v3` summary sanitisation, exercises the Union-Find clustering algorithm and validates the unified Schema.org `@graph` output:
+The test suite is powered by Vitest. It validates feed parsing across RSS, Atom, RDF and JSON formats, checks London timezone date conversions across summer time boundaries, tests URL canonicalisation and headline slugification, verifies `includePatterns` filtering and keyword tagging accuracy, checks `v4` summary sanitisation, covers impact ranking, source balancing, update overlaps, exports and documentation diffs, exercises the Union-Find clustering algorithm and validates the unified Schema.org `@graph` output:
 
 ```bash
 npm test

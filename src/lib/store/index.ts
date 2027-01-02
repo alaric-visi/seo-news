@@ -1,4 +1,4 @@
-import type { DayDigest, FetchRun, GoogleIncident, NewStory, Story, StorySummary } from '../types';
+import type { DayDigest, DocChange, DocPage, FetchRun, GoogleIncident, NewStory, Story, StorySummary } from '../types';
 import { LocalStore } from './local';
 import { SupabaseStore } from './supabase';
 
@@ -20,6 +20,12 @@ export interface NewsStore {
   listSummaries(): Promise<StorySummary[]>;
   listDigests(): Promise<DayDigest[]>;
   listIncidents(): Promise<GoogleIncident[]>;
+
+  listDocPages(): Promise<DocPage[]>;
+  upsertDocPages(pages: DocPage[]): Promise<void>;
+  /** Saves changes whose id is new. */
+  insertDocChanges(changes: DocChange[]): Promise<void>;
+  listDocChanges(): Promise<DocChange[]>;
 }
 
 type Env = Record<string, string | undefined>;

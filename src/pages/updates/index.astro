@@ -1,0 +1,86 @@
+---
+import GoogleUpdatesPanel from '../../components/GoogleUpdatesPanel.astro';
+import Hero from '../../components/Hero.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { formatDayRange, formatDayShort } from '../../lib/dates';
+import { updateHref } from '../../lib/paths';
+import { loadNews } from '../../lib/query';
+import { simplePageGraph } from '../../lib/seo';
+import { exportHref, EXPORTS } from '../../lib/updateExports';
+import { isRanking, overlapsFor, rolloutOf } from '../../lib/updates';
+
+const data = await loadNews();
+const title = 'Google Algorithm Updates: Dates, Overlaps & Exports | Mike Higgins';
+const description = 'Every Google ranking update with start and end dates, overlapping rollouts flagged, and CSV, calendar and JSON exports to overlay on Search Console and GA4 data.';
+const pageUrl = new URL(Astro.url.pathname, Astro.site).toString();
+const ranking = data.incidents.filter(isRanking);
+// Each overlapping pair once, listed under the update that started later.
+const startOf = (i: (typeof ranking)[number]) => rolloutOf(i).startAt ?? '';
+const pairs = ranking.flatMap((i) => overlapsFor(i, data.incidents).filter((o) => startOf(o.other) < startOf(i)).map((o) => ({ later: i, ...o })));
+const files = [
+  { kind: 'daily', name: 'Daily CSV', note: 'One row per day, to join by date' },
+  { kind: 'csv', name: 'Updates CSV', note: 'One row per update' },
+  { kind: 'ics', name: 'Calendar', note: 'Download, or subscribe by URL' },
+  { kind: 'json', name: 'JSON', note: 'For scripts and dashboards' },
+] as const;
+const feedUrl = new URL(exportHref('ics'), Astro.site).toString();
+const sheet = `=IMPORTDATA("${new URL(exportHref('daily'), Astro.site)}")`;
+---
+
+<BaseLayout title={title} description={description} section="updates" ogSlug="updates" ogAlt="SEO News: Google updates" schemaNodes={simplePageGraph({ name: 'Google updates', description, url: pageUrl, site: Astro.site })}>
+  <Hero label="Google updates" titleId="updates-heading">
+    <Fragment slot="title">Every Google update, with dates you can use</Fragment>
+    <p class="hero-text">Start and end dates from the Search Status Dashboard, overlapping rollouts flagged, and files to overlay on your Search Console and GA4 data.</p>
+    <div class="hero-actions">
+      <a href="#google-updates-heading" class="pill">See the updates</a>
+      {pairs.length > 0 && <a href="#overlaps" class="pill pill-line">Overlaps</a>}
+    </div>
+    <div slot="stage" class="collage">
+      <section class="float-card collage-main is-solo" aria-labelledby="exports-heading">
+        <h2 id="exports-heading" class="cal-title">Export</h2>
+        <p class="cal-total">{ranking.length} ranking updates, refreshed with the site</p>
+        <ul class="exports">
+          {files.map((f) => (
+            <li><a href={exportHref(f.kind)} download={EXPORTS[f.kind].split('/').pop()}><span class="export-name">{f.name}</span><span class="export-note">{f.note}</span></a></li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  </Hero>
+
+  <section class="section section-split" aria-labelledby="use-heading">
+    <h2 id="use-heading" class="section-title">Using the files</h2>
+    <dl class="howto">
+      <dt>Google Sheets or Looker Studio</dt>
+      <dd>Put <code>{sheet}</code> in an empty sheet, then join it to your daily clicks on <code>date</code>. It refreshes by itself.</dd>
+      <dt>Calendar</dt>
+      <dd>Subscribe to <code>{feedUrl}</code> in Google Calendar, Outlook or Apple Calendar. End dates fill in when a rollout finishes.</dd>
+      <dt>Announced in advance</dt>
+      <dd>Google now announces some updates before releasing them. Start dates here are when the rollout began, so they can be later than the date at the top of the status page. Updates that haven't started have no start date.</dd>
+      <dt>Dates</dt>
+      <dd>Dates are US Pacific, the same as Search Console. GA4 uses your property's time zone, so an edge day can differ by one. UTC times, where Google gave one, are in the updates CSV and JSON.</dd>
+    </dl>
+  </section>
+
+  {pairs.length > 0 && (
+    <section class="section section-split" id="overlaps" aria-labelledby="overlaps-heading">
+      <div class="section-aside">
+        <h2 id="overlaps-heading" class="section-title">Overlapping rollouts</h2>
+        <p class="section-note">Days when two ranking updates were rolling out together. Changes on those days can't be pinned on either one.</p>
+      </div>
+      <ul class="rules">
+        {pairs.map((p) => (
+          <li class="rule-row">
+            <span class="rule-name">
+              <a href={updateHref(data.incidentSlugs.get(p.later.id)!)} class="rule-link">{p.later.title}</a> and <a href={updateHref(data.incidentSlugs.get(p.other.id)!)} class="rule-link">{p.other.title}</a>
+            </span>
+            <span class="rule-meta">{p.ongoing ? `Since ${formatDayShort(p.from)}` : formatDayRange(p.from, p.to)}</span>
+            <span class="rule-meta rule-end">{p.days} {p.days === 1 ? 'day' : 'days'}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  <GoogleUpdatesPanel data={data} all />
+</BaseLayout>

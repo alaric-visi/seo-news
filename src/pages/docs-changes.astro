@@ -1,0 +1,45 @@
+---
+import DocDiff from '../components/DocDiff.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { formatDayLong } from '../lib/dates';
+import { loadNews } from '../lib/query';
+import { simplePageGraph } from '../lib/seo';
+import type { DocChange } from '../lib/types';
+
+const MAX_CHANGES = 100;
+const data = await loadNews();
+const shown = data.docChanges.slice(0, MAX_CHANGES);
+const byDay = new Map<string, DocChange[]>();
+for (const c of shown) byDay.set(c.day, [...(byDay.get(c.day) ?? []), c]);
+const title = 'Google Search Documentation Changes: Before & After | Mike Higgins';
+const description = "Wording changes in Google's Search documentation, checked daily, with the text before and after side by side.";
+const pageUrl = new URL(Astro.url.pathname, Astro.site).toString();
+---
+
+<BaseLayout title={title} description={description} ogSlug="docs-changes" ogAlt="SEO News: Google documentation changes" schemaNodes={simplePageGraph({ name: 'Google documentation changes', description, url: pageUrl, site: Astro.site })}>
+  <section aria-labelledby="docs-heading">
+    <div class="page-intro">
+      <p class="hero-label">Google documentation</p>
+      <h1 id="docs-heading" class="hero-title">What changed in Google's docs</h1>
+      <p class="hero-text">Every Search documentation page is checked daily, and the exact wording is compared, including edits Google doesn't announce.</p>
+    </div>
+    <div class="section">
+      {shown.length === 0 && <p class="section-note">No wording changes recorded yet. They appear here as Google edits its pages.</p>}
+      {[...byDay.entries()].map(([day, list]) => (
+        <section class="day-block" aria-labelledby={`d-${day}`}>
+          <h2 id={`d-${day}`} class="day-title">{formatDayLong(day)}</h2>
+          {list.map((c) => (
+            <article class="doc-change" id={`c-${c.id}`}>
+              <h3 class="doc-title"><a href={c.url} rel="noopener" target="_blank">{c.title}</a></h3>
+              <DocDiff change={c} />
+            </article>
+          ))}
+        </section>
+      ))}
+      <p class="section-note doc-licence">
+        Dates are when our check found the change. Text from <a href="https://developers.google.com/search/docs" rel="noopener" target="_blank" class="accent-link">Google Search Central</a>, used under
+        {' '}<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener license" target="_blank" class="accent-link">CC BY 4.0</a>, shortened and marked up to show the differences.
+      </p>
+    </div>
+  </section>
+</BaseLayout>

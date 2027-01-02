@@ -3,6 +3,8 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./src/**/*.{astro,ts,md}'],
+  // Built from data (`impact-${level}`), so Tailwind can't see them in the source.
+  safelist: ['impact-act', 'impact-watch', 'impact-fyi'],
   theme: {
     extend: {
       fontFamily: {

@@ -15,7 +15,8 @@
     "test": "vitest run",
     "news:fetch": "tsx scripts/fetch.ts",
     "news:summarise": "tsx scripts/summarise.ts",
-    "news:all": "tsx scripts/fetch.ts && tsx scripts/summarise.ts",
+    "news:docs": "tsx scripts/docs.ts",
+    "news:all": "tsx scripts/fetch.ts && tsx scripts/docs.ts && tsx scripts/summarise.ts",
     "brand": "tsx scripts/brand.mts"
   },
   "dependencies": {
@@ -27,7 +28,9 @@
     "@resvg/resvg-js": "^2.6.2",
     "@supabase/supabase-js": "^2.95.3",
     "astro": "^5.18.2",
+    "diff": "^10.0.1",
     "fast-xml-parser": "^5.2.5",
+    "pagefind": "^1.6.0",
     "satori": "^0.12.2",
     "tailwindcss": "^3.4.17",
     "zod": "^4.3.6"

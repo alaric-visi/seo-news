@@ -1,6 +1,7 @@
 import rss from '@astrojs/rss';
 import type { APIRoute } from 'astro';
 import { sourceById } from '../config/sources';
+import { IMPACT_LABELS } from '../config/impact';
 import { TAG_RULES } from '../config/tags';
 import { loadNews } from '../lib/query';
 
@@ -20,7 +21,7 @@ export const GET: APIRoute = async ({ site }) => {
       link: s.url, // the original article
       pubDate: new Date(s.publishedAt),
       description: s.summary ? `${s.summary} (${s.sourceName})` : s.sourceName,
-      categories: s.tags.map((t) => label.get(t) ?? t),
+      categories: [IMPACT_LABELS[s.impact.level], ...s.tags.map((t) => label.get(t) ?? t)],
       customData: `<source url="${escapeXml(sourceById(s.sourceId)?.url ?? s.url)}">${escapeXml(s.sourceName)}</source>`,
     })),
   });

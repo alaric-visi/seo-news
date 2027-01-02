@@ -12,6 +12,13 @@ export function londonDay(date: Date | string): string {
 
 export const todayInLondon = () => londonDay(new Date());
 
+const pacificFmt = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+/** YYYY-MM-DD of an instant in US Pacific time, which is how Search Console dates its data. */
+export const pacificDay = (date: Date | string) => pacificFmt.format(new Date(date));
+
 /** Parses the date formats feeds use (RFC 822, ISO 8601). Returns null if unusable. */
 export function parseFeedDate(raw: unknown): Date | null {
   if (typeof raw !== 'string' && typeof raw !== 'number') return null;
@@ -49,6 +56,12 @@ const timeFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-d
 export const formatDayLong = (day: string) => longFmt.format(new Date(`${day}T12:00:00Z`)).replace(',', '');
 /** "12 Nov" */
 export const formatDayShort = (day: string) => shortFmt.format(new Date(`${day}T12:00:00Z`));
+/** "16 to 18 Dec", "30 Nov to 2 Dec", or "16 Dec" for a single day. */
+export function formatDayRange(from: string, to: string): string {
+  if (from === to) return formatDayShort(from);
+  const start = from.slice(0, 7) === to.slice(0, 7) ? String(Number(from.slice(8))) : formatDayShort(from);
+  return `${start} to ${formatDayShort(to)}`;
+}
 /** "November 2026" for YYYY-MM */
 export const formatMonth = (month: string) => monthFmt.format(new Date(`${month}-15T12:00:00Z`));
 /** "14:05" London time. */

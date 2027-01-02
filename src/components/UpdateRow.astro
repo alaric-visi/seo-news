@@ -3,6 +3,7 @@ import { daysBetween, formatDayShort, londonDay } from '../lib/dates';
 import { updateHref } from '../lib/paths';
 import { rolloutWindowDays, type NewsData } from '../lib/query';
 import type { GoogleIncident } from '../lib/types';
+import { overlapsFor, rolloutOf } from '../lib/updates';
 
 interface Props {
   data: NewsData;
@@ -10,27 +11,33 @@ interface Props {
   current?: boolean;
 }
 const { data, incident: i, current = false } = Astro.props;
-const start = londonDay(i.beginAt);
+const rollout = rolloutOf(i);
+const announced = rollout.phase === 'announced';
+// An update that hasn't started is listed by its announcement.
+const start = londonDay(rollout.startAt ?? i.beginAt);
 const end = i.endAt ? londonDay(i.endAt) : null;
 const length = daysBetween(start, end ?? data.today) + 1;
 const window = end ? null : rolloutWindowDays(i.updates);
+const overlaps = overlapsFor(i, data.incidents);
 const isRanking = i.serviceName === 'Ranking';
 ---
 
 <li itemscope itemtype="https://schema.org/Event">
-  <meta itemprop="startDate" content={i.beginAt} />
+  {rollout.startAt && <meta itemprop="startDate" content={rollout.startTimeKnown ? rollout.startAt : start} />}
   {i.endAt && <meta itemprop="endDate" content={i.endAt} />}
   <span itemprop="organizer" itemscope itemtype="https://schema.org/Organization">
     <meta itemprop="name" content="Google" />
     <meta itemprop="url" content="https://status.search.google.com/" />
   </span>
   <a href={updateHref(data.incidentSlugs.get(i.id)!)} itemprop="url" class="rule-row" aria-current={current ? 'page' : undefined}>
-    <span class="rule-name" itemprop="name">{i.title}</span>
-    {end ? (
+    <span class="rule-name"><span itemprop="name">{i.title}</span>{overlaps.length > 0 && ' '}{overlaps.length > 0 && <span class="overlap-flag" title={`Rolled out at the same time as ${overlaps.map((o) => o.other.title).join(' and ')}`}>Overlap</span>}</span>
+    {announced ? (
+      <span class="rule-meta">Announced {formatDayShort(start)}</span>
+    ) : end ? (
       <span class="rule-meta">{formatDayShort(start)}{start !== end && ` to ${formatDayShort(end)}`}{i.serviceName && !isRanking && `, ${i.serviceName}`}</span>
     ) : (
       <span class="rule-meta rule-meta-live"><span class="live-dot" aria-hidden="true"></span>{isRanking ? 'Rolling out' : 'Ongoing'} since {formatDayShort(start)}</span>
     )}
-    <span class="rule-meta rule-end">{end ? `${length} ${length === 1 ? 'day' : 'days'}` : `Day ${length}${window ? ` of ${window}` : ''}`}</span>
+    <span class="rule-meta rule-end">{announced ? 'Not started' : end ? `${length} ${length === 1 ? 'day' : 'days'}` : `Day ${length}${window ? ` of ${window}` : ''}`}</span>
   </a>
 </li>

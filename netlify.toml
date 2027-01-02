@@ -25,3 +25,13 @@
   for = "/og/*"
   [headers.values]
     Cache-Control = "public, max-age=3600"
+
+[[headers]]
+  for = "/updates/google-updates.json"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"
+
+[[headers]]
+  for = "/updates/google-updates.ics"
+  [headers.values]
+    Content-Type = "text/calendar; charset=utf-8"

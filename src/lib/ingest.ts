@@ -1,5 +1,6 @@
 import { DEFAULT_BACKFILL_DAYS, type SourceConfig } from '../config/sources';
 import { londonDay } from './dates';
+import { docLinks } from './docs';
 import type { RawItem } from './parse';
 import { cleanExcerpt, plainText, truncate } from './text';
 import type { NewStory } from './types';
@@ -35,6 +36,7 @@ export function toStories(items: RawItem[], source: SourceConfig, now: Date): Ne
       if (!source.includePatterns.some((re) => re.test(haystack))) continue;
     }
 
+    const docUrls = source.trackDocLinks && item.description ? docLinks(item.description) : [];
     seen.add(dedupeKey);
     out.push({
       dedupeKey,
@@ -48,7 +50,7 @@ export function toStories(items: RawItem[], source: SourceConfig, now: Date): Ne
       day: londonDay(published),
       excerpt: excerptText ? truncate(excerptText, EXCERPT_MAX) : null,
       guid: item.guid,
-      extra: item.extra,
+      extra: docUrls.length ? { ...item.extra, docUrls } : item.extra,
     });
   }
   return out;

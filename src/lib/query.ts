@@ -2,16 +2,22 @@ import { TAG_RULES } from '../config/tags';
 import { clusterStories, eventKey } from './cluster';
 import { MIN_EDITION_STORIES } from './constants';
 import { londonDay, todayInLondon } from './dates';
+import { changesForStory } from './docs';
+import { balanceGroups, impactOf, rankGroups, type Impact } from './impact';
 import { getStore } from './store';
 import { tagsFor } from './tagging';
 import { slugify } from './text';
-import type { DayDigest, GoogleIncident, Story } from './types';
+import { rolloutOf } from './updates';
+import type { DayDigest, DocChange, GoogleIncident, Story } from './types';
 
 /** A story with everything the pages need worked out. */
 export interface StoryView extends Story {
   tags: string[];
   summary: string | null;
   clusterId: string | null;
+  impact: Impact;
+  /** Wording changes on the documentation pages this story announces. */
+  docChanges: DocChange[];
 }
 
 /** Stories about one event, as shown on one day's page. */
@@ -39,6 +45,8 @@ export interface NewsData {
   /** URL slug -> GoogleIncident */
   incidentBySlug: Map<string, GoogleIncident>;
   tagCounts: Map<string, number>;
+  /** Wording changes in Google's documentation, newest first. */
+  docChanges: DocChange[];
   /** "Today" for the build: London date. */
   today: string;
 }
@@ -63,11 +71,12 @@ async function build(): Promise<NewsData> {
   if (String(env.NETLIFY) === 'true' && store.kind !== 'supabase') {
     throw new Error('Netlify build has no Supabase credentials: set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY.');
   }
-  const [rawStories, summaries, digestList, incidents] = await Promise.all([
+  const [rawStories, summaries, digestList, incidents, docChanges] = await Promise.all([
     store.listStories(),
     store.listSummaries(),
     store.listDigests(),
     store.listIncidents(),
+    store.listDocChanges(),
   ]);
 
   const summaryById = new Map(summaries.map((s) => [s.storyId, s.summary]));
@@ -78,6 +87,8 @@ async function build(): Promise<NewsData> {
       tags: tagsFor(s),
       summary: summaryById.get(s.id) ?? null,
       clusterId: clusterOf.get(s.id) ?? null,
+      impact: impactOf(s),
+      docChanges: changesForStory(s, docChanges),
     }))
     .sort(newestFirst);
 
@@ -117,11 +128,12 @@ async function build(): Promise<NewsData> {
     incidentSlugs,
     incidentBySlug,
     tagCounts,
+    docChanges: [...docChanges].sort((a, b) => b.detectedAt.localeCompare(a.detectedAt) || a.title.localeCompare(b.title)),
     today: todayInLondon(),
   };
 
   for (const d of days) {
-    const [top] = groupsForDay(data, d);
+    const top = urlGroupsForDay(data, d)[0];
     const tail = top ? slugify(top.lead.title, 7, 56) : '';
     const slug = tail ? `${d}-${tail}` : d;
     daySlugs.set(d, slug);
@@ -132,26 +144,40 @@ async function build(): Promise<NewsData> {
   return data;
 }
 
-/**
- * A day's stories grouped by event. Groups with an official Google item come first,
- * then bigger groups, then the most recent.
- */
-export function groupsForDay(data: NewsData, day: string): StoryGroup[] {
-  const dayStories = data.byDay.get(day) ?? [];
+/** A day's stories grouped by event, in no particular order. `better` picks each group's lead. */
+function groupDay(data: Pick<NewsData, 'byDay' | 'clusters'>, day: string, better: (a: StoryView, b: StoryView) => number): StoryGroup[] {
   const groups = new Map<string, StoryView[]>();
-  for (const s of dayStories) {
+  for (const s of data.byDay.get(day) ?? []) {
     const key = s.clusterId ?? `single:${s.id}`;
     groups.set(key, [...(groups.get(key) ?? []), s]);
   }
+  return [...groups.entries()].map(([key, members]): StoryGroup => {
+    const ordered = [...members].sort(better);
+    const elsewhere = key.startsWith('single:')
+      ? []
+      : (data.clusters.get(key) ?? []).filter((s) => s.day !== day).sort(newestFirst);
+    return { lead: ordered[0], others: ordered.slice(1), elsewhere };
+  });
+}
 
-  return [...groups.entries()]
-    .map(([key, members]): StoryGroup => {
-      const ordered = [...members].sort((a, b) => Number(isOfficial(b)) - Number(isOfficial(a)) || a.publishedAt.localeCompare(b.publishedAt));
-      const elsewhere = key.startsWith('single:')
-        ? []
-        : (data.clusters.get(key) ?? []).filter((s) => s.day !== day).sort(newestFirst);
-      return { lead: ordered[0], others: ordered.slice(1), elsewhere };
-    })
+/** A day's stories grouped by event, most useful to an SEO first (see src/lib/impact.ts). */
+export function groupsForDay(data: Pick<NewsData, 'byDay' | 'clusters'>, day: string): StoryGroup[] {
+  return rankGroups(
+    groupDay(data, day, (a, b) => b.impact.score - a.impact.score || a.publishedAt.localeCompare(b.publishedAt)),
+  );
+}
+
+/** The same list, split so that one prolific source can't fill it: see balanceGroups(). */
+export const balancedGroupsForDay = (data: Pick<NewsData, 'byDay' | 'clusters'>, day: string) =>
+  balanceGroups(groupsForDay(data, day));
+
+/**
+ * The order day URLs are built from: official first, then most covered, then latest.
+ * Kept apart from the ranking readers see, because changing it would change the address
+ * of every day page already published. Tune src/config/impact.ts, not this.
+ */
+function urlGroupsForDay(data: Pick<NewsData, 'byDay' | 'clusters'>, day: string): StoryGroup[] {
+  return groupDay(data, day, (a, b) => Number(isOfficial(b)) - Number(isOfficial(a)) || a.publishedAt.localeCompare(b.publishedAt))
     .sort((a, b) =>
       Number(isOfficial(b.lead)) - Number(isOfficial(a.lead)) ||
       b.others.length - a.others.length ||
@@ -178,9 +204,9 @@ export function activeTags(data: NewsData) {
   return TAG_RULES.filter((t) => (data.tagCounts.get(t.id) ?? 0) > 0);
 }
 
-/** Incidents still rolling out or ongoing (no end time). */
+/** Incidents rolling out or ongoing now. Updates Google has only announced don't count. */
 export function openIncidents(data: NewsData) {
-  return data.incidents.filter((i) => !i.endAt);
+  return data.incidents.filter((i) => rolloutOf(i).phase === 'active');
 }
 
 /** Ranking updates usually say "may take up to 2 weeks"; read the figure if present. */

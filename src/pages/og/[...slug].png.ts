@@ -3,6 +3,7 @@ import { SOURCES } from '../../config/sources';
 import { tagById } from '../../config/tags';
 import { daysBetween, formatDayLong, formatDayShort, londonDay } from '../../lib/dates';
 import { renderOgImage, type OgContent } from '../../lib/og';
+import { fullUpdateName, rolloutOf } from '../../lib/updates';
 import { activeTags, groupsForDay, loadNews, openIncidents, storiesForIncident, type NewsData } from '../../lib/query';
 
 /** One Open Graph image per page: /og/home.png, /og/archive.png, /og/2026-11-10.png, /og/tag/core-update.png, /og/updates/november-2026-core-update.png */
@@ -11,6 +12,9 @@ export const getStaticPaths = (async () => {
   return [
     { params: { slug: 'home' } },
     { params: { slug: 'archive' } },
+    { params: { slug: 'updates' } },
+    { params: { slug: 'docs-changes' } },
+    { params: { slug: 'search' } },
     ...data.days.map((d) => ({ params: { slug: d } })),
     ...activeTags(data).map((t) => ({ params: { slug: `tag/${t.id}` } })),
     ...[...data.incidentBySlug.keys()].map((s) => ({ params: { slug: `updates/${s}` } })),
@@ -39,6 +43,31 @@ function contentFor(slug: string, data: NewsData): OgContent {
       pills: [plural(data.days.length, 'day'), `${sourceCount} sources`],
     };
   }
+  if (slug === 'updates') {
+    return {
+      kicker: 'Google updates',
+      title: 'Every Google update, with dates you can use',
+      subtitle: 'Start and end dates, overlapping rollouts, and CSV, calendar and JSON exports.',
+      pills: [...rolling.slice(0, 1).map((i) => `${i.title} rolling out`), plural(data.incidents.length, 'entry', 'entries')],
+      highlightFirstPill: rolling.length > 0,
+    };
+  }
+  if (slug === 'docs-changes') {
+    return {
+      kicker: 'Google documentation',
+      title: "What changed in Google's docs",
+      subtitle: 'The exact wording before and after, checked daily.',
+      pills: ['Before and after', 'Checked daily'],
+    };
+  }
+  if (slug === 'search') {
+    return {
+      kicker: 'Search',
+      title: 'Search every SEO News story',
+      subtitle: 'Filter by topic, source type, impact and date.',
+      pills: [plural(data.stories.length, 'story', 'stories'), `${sourceCount} sources`],
+    };
+  }
   if (slug.startsWith('tag/')) {
     const rule = tagById(slug.slice(4))!;
     return {
@@ -51,11 +80,20 @@ function contentFor(slug: string, data: NewsData): OgContent {
   if (slug.startsWith('updates/')) {
     const incident = data.incidentBySlug.get(slug.slice(8))!;
     const stories = storiesForIncident(data, incident);
-    const start = londonDay(incident.beginAt);
+    const { phase, startAt } = rolloutOf(incident);
+    const start = londonDay(startAt ?? incident.beginAt);
     const end = incident.endAt ? londonDay(incident.endAt) : null;
-    const isOpen = !end;
+    const isOpen = phase === 'active';
     const days = daysBetween(start, end ?? data.today) + 1;
-    const fullName = /^google\b/i.test(incident.title) ? incident.title : `Google ${incident.title}`;
+    const fullName = fullUpdateName(incident);
+    if (phase === 'announced') {
+      return {
+        kicker: 'Google Ranking update',
+        title: fullName,
+        subtitle: `Announced ${formatDayLong(start)}, not rolling out yet.`,
+        pills: ['Announced', plural(stories.length, 'story', 'stories')],
+      };
+    }
     return {
       kicker: `Google ${incident.serviceName ?? 'Search'} update`,
       title: fullName,
